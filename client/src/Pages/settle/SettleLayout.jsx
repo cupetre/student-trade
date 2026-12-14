@@ -5,12 +5,11 @@ import { useT } from '../../lib/i18n';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 import '../SettleInPage.css';
 
-// The parts of Settle In. The ones without `to` aren't built yet: they show
+// The parts of Settle In (Services is its own platform since Dec 2026). The ones without `to` aren't built yet: they show
 // with a Soon tag and aren't links, so nobody lands on an empty page.
 const TABS = [
     { to: '/settle-in', label: 'Start', end: true },
     { to: '/settle-in/guides', label: 'Guides' },
-    { to: '/services', label: 'Services' },
     { to: '/settle-in/cost', label: 'Cost of living' },
     { label: 'Deals' },
     { label: 'Community' },

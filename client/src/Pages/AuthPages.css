@@ -381,3 +381,23 @@
 /* "By creating an account you agree to the terms and the privacy policy" */
 .auth-agree { margin: 4px 0 0; font-size: 0.85rem; line-height: 1.5; color: var(--auth-muted, #5D6470); }
 .auth-agree a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Member sign-up: what the account is for (at least one) */
+.auth-uses { border: 0; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.auth-uses legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+.auth-use {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px 14px;
+    border: 1px solid var(--c-stone);
+    border-radius: var(--radius);
+    background: var(--c-paper);
+    cursor: pointer;
+}
+.auth-use.is-on { border-color: var(--c-blue); background: var(--c-blue-light); }
+.auth-use input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--c-blue-dark); cursor: pointer; }
+.auth-use:has(input:focus-visible) { outline: 3px solid var(--c-attention); outline-offset: 2px; }
+.auth-use span { display: flex; flex-direction: column; gap: 2px; }
+.auth-use strong { font-size: 15px; }
+.auth-use small { font-size: 13px; line-height: 1.4; color: var(--c-muted); }

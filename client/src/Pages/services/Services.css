@@ -50,3 +50,193 @@
 /* On a public profile: heading with a link beside it */
 .sp-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .sp-section-head h2 { margin: 0; }
+
+/* ---------- browse page (/services) ---------- */
+
+.sv-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+
+/* Filters on the left, results on the right */
+.sv-browse { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 28px; align-items: start; }
+
+.sv-side { position: sticky; top: 16px; }
+.sv-side-toggle { display: none; }
+.sv-side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    padding: 18px;
+    background: var(--c-paper);
+    border: 1px solid var(--c-stone);
+    border-radius: var(--radius);
+}
+.sv-side-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sv-side-group legend, .sv-side-label {
+    padding: 0;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--c-muted);
+}
+.sv-side-clear { align-self: flex-start; }
+
+/* "Offered by": one choice */
+.sv-option { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: var(--radius); cursor: pointer; font-size: 15px; }
+.sv-option:hover { background: var(--c-cream); }
+.sv-option input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--c-blue-dark); cursor: pointer; }
+.sv-option:has(input:checked) { font-weight: 700; }
+.sv-option:has(input:focus-visible) { outline: 3px solid var(--c-attention); outline-offset: 1px; }
+
+/* Categories: one per row, with its icon */
+.sv-cats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sv-cat {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--c-ink);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+}
+.sv-cat:hover { background: var(--c-cream); }
+.sv-cat.is-on { background: var(--c-blue-light); color: var(--c-blue-dark); font-weight: 700; }
+.sv-cat:focus-visible { outline: 3px solid var(--c-attention); outline-offset: 1px; }
+.sv-cat-all { width: 20px; height: 20px; flex: none; border: 1.6px solid var(--c-blue-dark); border-radius: 5px; }
+
+/* Search on top of the results */
+.sv-search { position: relative; display: flex; align-items: center; margin-bottom: 12px; }
+.sv-search-icon { position: absolute; left: 16px; width: 22px; height: 22px; fill: none; stroke: var(--c-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.sv-search input {
+    width: 100%;
+    min-height: 56px;
+    padding: 0 18px 0 50px;
+    border: 1px solid var(--c-stone);
+    border-radius: var(--radius);
+    background: var(--c-paper);
+    color: var(--c-ink);
+    font: inherit;
+    font-size: 17px;
+}
+.sv-search input:focus-visible { outline: 3px solid var(--c-attention); outline-offset: 2px; border-color: var(--c-blue); }
+
+.sv-results-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.sv-results-bar p { margin: 0; display: flex; align-items: baseline; gap: 12px; color: var(--c-muted); font-size: 15px; }
+.sv-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.sv-sort select {
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid var(--c-stone);
+    border-radius: var(--radius);
+    background: var(--c-paper);
+    color: var(--c-ink);
+    font: inherit;
+    font-size: 14px;
+}
+.sv-sort select:focus-visible { outline: 3px solid var(--c-attention); outline-offset: 2px; }
+
+/* Sidro's own services: a dark band on top of the first page */
+.sv-band { margin-bottom: 24px; padding: 20px; background: var(--c-ink); border-radius: var(--radius); }
+.si-shell .sv-band h2 { color: var(--c-cream); margin-bottom: 14px; }
+.sv-band .sv-card { border-color: transparent; }
+.sv-band .sv-card--sidro { border-top: 1px solid transparent; }
+
+.sv-grid.is-loading { opacity: 0.55; transition: opacity 150ms ease; }
+
+.sv-empty { margin-bottom: 16px; }
+.sv-empty-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+
+/* Pager: Previous 1 … 4 5 [6] 7 8 … 20 Next */
+.sv-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 28px; flex-wrap: wrap; }
+.sv-pager ol { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.sv-pager ol button {
+    min-width: 40px;
+    height: 40px;
+    padding: 0 8px;
+    border: 1px solid var(--c-stone);
+    border-radius: var(--radius);
+    background: var(--c-paper);
+    color: var(--c-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.sv-pager ol button:hover { border-color: var(--c-blue); color: var(--c-blue); }
+.sv-pager ol button.is-current { background: var(--c-ink); border-color: var(--c-ink); color: var(--c-cream); }
+.sv-pager ol button:focus-visible { outline: 3px solid var(--c-attention); outline-offset: 2px; }
+.sv-pager-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 40px; color: var(--c-muted); }
+
+/* Phones and small tablets: one column, the filters fold behind a button */
+@media (max-width: 900px) {
+    .sv-browse { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .sv-side { position: static; }
+    .sv-side-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: 44px;
+        border: 1px solid var(--c-stone);
+        border-radius: var(--radius);
+        background: var(--c-paper);
+        color: var(--c-ink);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .sv-side-toggle:focus-visible { outline: 3px solid var(--c-attention); outline-offset: 2px; }
+    .sv-side-panel { display: none; margin-top: 8px; }
+    .sv-side-panel.is-open { display: flex; }
+}
+@media (max-width: 560px) {
+    .sv-pager ol li:not(:has(.is-current)):not(:first-child):not(:last-child) { display: none; }
+    .sv-band { padding: 16px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sv-grid.is-loading { transition: none; }
+}
+
+/* ---------- one service (/services/:id) ---------- */
+
+.sv-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sv-detail-top .si-eyebrow { margin: 0; }
+.si-article .sv-detail-top + h1 { margin-top: 8px; }
+.sv-provider-box .sv-provider-line { font-size: 16px; }
+.sv-provider-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 15px; }
+
+/* ---------- forms ---------- */
+
+.sv-option-title { display: inline-flex; align-items: center; gap: 8px; }
+.sv-type-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 4px; }
+
+/* ---------- provider status (My services, provider profile) ---------- */
+
+.sv-status-card { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; margin: 0 0 16px; }
+.sv-status-card > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 1 1 320px; }
+.sv-status-card p { margin: 0; font-size: 15px; line-height: 1.5; }
+.sv-status-card--rejected { border-color: var(--c-attention); }
+.sv-pstatus { font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.sv-pstatus--pending { border: 1.5px dashed var(--c-muted); color: var(--c-ink); }
+.sv-pstatus--approved { background: var(--c-blue-light); color: var(--c-blue-dark); }
+.sv-pstatus--rejected { background: var(--c-attention-soft); color: var(--c-attention-dark); }
+
+/* ---------- provider page (/services/providers/:id) ---------- */
+
+.sv-provider { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.sv-provider-head { display: flex; gap: 20px; align-items: flex-start; }
+.sv-provider-who { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.sv-provider-who p { margin: 0; }
+.sv-provider-headline { font-size: 17px; font-weight: 600; }
+.sv-sidro-mark--big { width: 88px; height: 88px; font-size: 40px; }
+.sv-section-title { margin-bottom: 12px !important; }
+.sv-provider-about { font-size: 16px; line-height: 1.6; margin-top: 10px; }
+@media (max-width: 560px) {
+    .sv-provider-head { flex-direction: column; }
+}

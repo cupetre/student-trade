@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { postJson } from '../lib/api';
 import { useLanguage } from '../lib/language';
 import AuthShell from '../components/AuthShell.jsx';
@@ -7,14 +7,18 @@ import { authCopy, errorText, MIN_PASSWORD_LENGTH } from './authCopy';
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Sign-up for landlords and agencies. Any email works (no university check),
-// they can only post rental listings, and in production they are reviewed first.
+// "Not a student? Create an account" (/register/landlord): a member account for
+// anyone else, any email (no university check). They choose what they use it
+// for: renting out places and / or offering services (at least one); an admin
+// approves each once. ?for=services ticks "Offer services" instead of "Rent out places".
 const LandlordRegisterPage = () => {
     const navigate = useNavigate();
+    const [params] = useSearchParams();
     const [lang] = useLanguage();
     const t = authCopy[lang];
 
     const [form, setForm] = useState({ fullname: '', email: '', phone: '', password: '', repeatPassword: '' });
+    const [uses, setUses] = useState(() => (params.get('for') === 'services' ? ['services'] : ['housing']));
     const [fieldErrors, setFieldErrors] = useState({});
     const [formError, setFormError] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -27,9 +31,15 @@ const LandlordRegisterPage = () => {
         if (formError) setFormError('');
     };
 
+    const toggleUse = (key) => {
+        setUses(prev => (prev.includes(key) ? prev.filter(u => u !== key) : [...prev, key]));
+        if (fieldErrors.uses) setFieldErrors(prev => ({ ...prev, uses: '' }));
+    };
+
     const validate = () => {
         const errors = {};
         const email = form.email.trim();
+        if (!uses.length) errors.uses = 'usesError';
         if (form.fullname.trim().length < 2) errors.fullname = 'nameError';
         if (!email) errors.email = 'emailRequired';
         else if (!EMAIL_FORMAT.test(email)) errors.email = 'emailInvalid';
@@ -46,18 +56,20 @@ const LandlordRegisterPage = () => {
         if (submitting || !validate()) return;
 
         setSubmitting(true);
-        const { ok, data } = await postJson('/api/users/register-landlord', {
+        const { ok, data } = await postJson('/api/users/register-member', {
             fullname: form.fullname.trim(),
             email: form.email.trim(),
             phone: form.phone.trim(),
             password: form.password,
+            uses,
+            language: lang,
         });
         setSubmitting(false);
 
         if (ok) {
             navigate('/verify-pending', {
                 replace: true,
-                state: { email: data.email || form.email.trim().toLowerCase(), emailSent: data.emailSent, role: 'landlord' },
+                state: { email: data.email || form.email.trim().toLowerCase(), emailSent: data.emailSent, role: 'member' },
             });
             return;
         }
@@ -92,6 +104,20 @@ const LandlordRegisterPage = () => {
             {formError && <div className="auth-alert auth-alert--error" role="alert">{formError}</div>}
 
             <form className="auth-form" onSubmit={handleSubmit} noValidate>
+                <fieldset className="auth-uses" aria-describedby={fieldErrors.uses ? 'uses-error' : 'uses-hint'}>
+                    <legend>{t.landlord.uses}</legend>
+                    {[['housing', t.landlord.useHousing, t.landlord.useHousingHint], ['services', t.landlord.useServices, t.landlord.useServicesHint]].map(([key, label, hint]) => (
+                        <label key={key} className={`auth-use${uses.includes(key) ? ' is-on' : ''}`}>
+                            <input type="checkbox" checked={uses.includes(key)} onChange={() => toggleUse(key)} />
+                            <span>
+                                <strong>{label}</strong>
+                                <small>{hint}</small>
+                            </span>
+                        </label>
+                    ))}
+                    {error('uses') || (uses.length === 1 && <p id="uses-hint" className="auth-hint">{t.landlord.usesLater}</p>)}
+                </fieldset>
+
                 <div className="auth-field">
                     <label htmlFor="fullname">{t.landlord.fullname}</label>
                     <input {...field('fullname')} type="text" autoComplete="name" />

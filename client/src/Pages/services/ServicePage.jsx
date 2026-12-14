@@ -1,19 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import SettleLayout from './SettleLayout.jsx';
-import { InterpreterBadge } from './ServicesPage.jsx';
-import { SERVICE_CATEGORIES, SERVICE_STATUS, servicePrice } from './serviceOptions';
-import Avatar from '../../components/Avatar.jsx';
+import ServicesLayout from './ServicesLayout.jsx';
+import ServiceIcon from './ServiceIcon.jsx';
+import { InterpreterBadge, KindTag, ProviderLine } from './ServiceBits.jsx';
+import { SERVICE_CATEGORIES, SERVICE_STATUS, servicePrice, providerName } from './serviceOptions';
 import { apiRequest } from '../../lib/api';
 import { isLoggedIn } from '../../lib/auth';
 import { rememberReturn } from '../../lib/returnTo';
-import { resolveMediaUrl } from '../../lib/media';
 import { LANGUAGES } from '../../lib/profileOptions';
 import { useT } from '../../lib/i18n';
 
 const REGISTER_URL = 'https://www.gov.si/podrocja/pravna-drzava-in-pravosodje/pravosodni-sistem/imenik-sodnih-tolmacev/';
 
-// The owner's box: status, edit, pause / resume, delete
+// The owner's box: status, edit, pause / put back, delete
 function OwnerBox({ s, onChanged }) {
     const t = useT();
     const navigate = useNavigate();
@@ -60,7 +59,8 @@ function OwnerBox({ s, onChanged }) {
     );
 }
 
-// Settle In → one service (/settle-in/services/:id). Open to guests (without the name).
+// One service (/services/:id). Open to guests, who don't see students' names
+// or the whole description. Any logged-in account can message the provider.
 const ServicePage = () => {
     const { id } = useParams();
     const t = useT();
@@ -90,28 +90,35 @@ const ServicePage = () => {
         navigate(`/chatpage?chatId=${data.chat_id}`);
     };
 
-    if (state.loading) return <SettleLayout><p className="si-muted si-center">{t('Loading…')}</p></SettleLayout>;
+    if (state.loading) return <ServicesLayout><p className="si-muted si-center">{t('Loading…')}</p></ServicesLayout>;
     if (state.error) {
         return (
-            <SettleLayout>
-                <div className="si-card si-empty si-narrow">
+            <ServicesLayout narrow>
+                <div className="si-card si-empty">
                     <h2>{state.error}</h2>
                     <Link to="/services" className="si-btn">{t('All services')}</Link>
                 </div>
-            </SettleLayout>
+            </ServicesLayout>
         );
     }
 
     const s = state.service;
+    const p = s.provider;
     const where = [s.city, s.online && t('Online')].filter(Boolean).join(' · ');
-    const firstName = s.provider?.fullname?.split(' ')[0];
+    const name = providerName(p, t);
+    // "Message Ana" for people, the whole name for Sidro and businesses with a display name
+    const shortName = p?.kind === 'sidro' || (p?.name && p.name !== p.fullname) ? name : name.split(' ')[0];
+    const hasPage = Boolean(p?.id);
 
     return (
-        <SettleLayout wide>
+        <ServicesLayout>
             <div className="si-guide">
                 <article className="si-article">
                     <Link to="/services" className="si-back">{t('All services')}</Link>
-                    <p className="si-eyebrow">{t(SERVICE_CATEGORIES[s.category] || 'Other')}</p>
+                    <div className="sv-detail-top">
+                        <p className="si-eyebrow"><ServiceIcon category={s.category} className="si-eyebrow-icon" />{t(SERVICE_CATEGORIES[s.category] || 'Other')}</p>
+                        <KindTag kind={p?.kind} />
+                    </div>
                     <h1>{s.title}</h1>
                     {s.badge === 'court_interpreter' && (
                         <p className="si-service-verified">
@@ -147,28 +154,31 @@ const ServicePage = () => {
                         </div>
                     ) : (
                         <form className="si-card si-box" onSubmit={send}>
-                            <strong>{t('Message {name}', { name: firstName })}</strong>
+                            <strong>{t('Message {name}', { name: shortName })}</strong>
                             <label className="si-field si-service-msg">
-                                <span className="si-visually-hidden">{t('Message to {name}', { name: firstName })}</span>
+                                <span className="si-visually-hidden">{t('Message to {name}', { name: shortName })}</span>
                                 <textarea rows={5} maxLength={1000} value={message} onChange={e => setMessage(e.target.value)} placeholder={t('Say what you need and by when.')} />
                             </label>
                             {sendError && <p className="si-error" role="alert">{sendError}</p>}
-                            <button type="submit" className="si-btn si-btn--small" disabled={sending}>{message.trim() ? t('Send message') : t('Open chat with {name}', { name: firstName })}</button>
+                            <button type="submit" className="si-btn si-btn--small" disabled={sending}>{message.trim() ? t('Send message') : t('Open chat with {name}', { name: shortName })}</button>
                         </form>
                     )}
 
-                    {s.provider && (
-                        <div className="si-card si-box si-service-person">
-                            <Avatar src={resolveMediaUrl(s.provider.profile_picture)} name={s.provider.fullname} size={56} />
-                            <div>
-                                <strong>{s.provider.fullname}</strong>
-                                <Link to={`/users/${s.provider.id}`} className="si-link">{t('View profile and reviews')}</Link>
-                            </div>
+                    {p && (
+                        <div className="si-card si-box sv-provider-box">
+                            <ProviderLine provider={p} size={48} />
+                            {p.headline && <p className="si-muted">{p.headline}</p>}
+                            {hasPage && (
+                                <div className="sv-provider-links">
+                                    <Link to={`/services/providers/${p.id}`} className="si-link">{t('Provider page')}</Link>
+                                    {p.kind !== 'sidro' && <Link to={`/users/${p.id}`} className="si-link">{t('View profile and reviews')}</Link>}
+                                </div>
+                            )}
                         </div>
                     )}
                 </aside>
             </div>
-        </SettleLayout>
+        </ServicesLayout>
     );
 };
 

@@ -50,42 +50,31 @@ open to students, members (professionals) and Sidro itself.
   kinds, provider types, sorts), `ServiceIcon.jsx` (one icon per category), `ServiceBits.jsx` (`ServiceCard` with the
   kind tag, `KindTag`, `ProviderLine`, `InterpreterBadge`), `Services.css` (`sv-` classes).
 
-## Interim (works, but is the old look)
+## Done on 14 Dec 2026 (client)
 
-`/services`, `/services/:id`, `/services/new`, `/services/mine`, `/services/:id/edit` show the **older Settle In
-service pages** (`client/src/Pages/settle/Service*.jsx`), now pointed at `/api/services` and open to members.
-`/services/profile` and `/services/providers/:id` redirect to `/services` until they're built.
-Members can't turn on "Offer services" from the app yet (no UI for it), so for now only students and the admin can offer.
+`npx prisma db push` was run on the local Docker database (it only added `ProviderProfile`). Everything from the
+old to-do list is built:
+- `Pages/services/`: `ServicesPage` (filter sidebar, search, sort, "By Sidro" band, pager), `ServicePage`, `ServiceFormPage`
+  (members without a filled-in provider profile, and `NOT_A_PROVIDER` answers, go to the profile first), `MyServicesPage`
+  (provider status on top), `ProviderProfilePage` (`/services/profile`), `ProviderPage` (`/services/providers/:id`),
+  `ServicesLayout`. Old `/settle-in/services/…` addresses redirect (`SettleServicesRedirect`), filters kept.
+- Member sign-up (`LandlordRegisterPage.jsx`): "Not a student? Create an account" with Rent out places / Offer services
+  (`?for=services` ticks services), posts to `/api/users/register-member`. Texts in `authCopy.js`, tab "Not a student".
+- My profile: "What you use Sidro for" card (`#uses`), My services link; members who don't host see "Member".
+- Editor: "Providers to review" (AJPES link for businesses; Approve is off until the profile is filled in).
+- Settle In tab row has no Services tab. Slovenian lines, tab titles and `DESIGN.md` updated.
+- Clicked through as a guest and as a member (sign-up → provider profile → offer → My services → turn on housing).
+  **Not clicked through as a student or as the admin** (no test accounts for those): the admin review screens
+  are untested in the browser.
+- A test member `sv-test-provider@example.test` (id 9, confirmed by hand in the database) with one pending test service
+  is in the local database: use it to try approving as the admin, then delete it.
 
-## To do (in this order)
+## To do
 
-1. **Services browse page** (`Pages/services/ServicesPage.jsx`, replaces the old one in `main.jsx`):
-   - Left sidebar of filters on desktop, a "Filters" button that opens them on phones:
-     Offered by (Everyone / By Sidro / Students / Professionals), category list with icons, language, city + "Include online".
-   - Big search box on top, result count, sort select, pager. Filters live in the address (`?category=&q=…`), like the old page.
-   - A dark "By Sidro" band with `featured` on top of the first unfiltered page.
-   - Cards: `ServiceCard` from `ServiceBits.jsx` in a `.sv-grid`.
-2. **Service page** and **form** in `Pages/services/` (port the old ones): show `KindTag` and the provider with a link to
-   their provider page; message box for every logged-in account; form hints say no graded work for others; when the
-   API answers `code: 'NOT_A_PROVIDER'`, send the person to the provider profile editor instead of showing the error.
-3. **My services** — show `provider_status` (waiting / approved / not approved) at the top for members.
-4. **Provider profile editor** `/services/profile` (`PUT /api/services/profile/me`): offering as (individual / sole trader /
-   company), business name + registration number for businesses, headline, about, website, city, languages; explain that
-   members are checked once before their services show.
-5. **Provider page** `/services/providers/:id`: header (picture, name, kind tag, headline, type, city, languages, website),
-   about, their services, a message form → `POST /api/services/providers/:id/contact` → `/chatpage?chatId=`.
-6. **Member sign-up** — rework `Pages/LandlordRegisterPage.jsx` into "Not a student? Create an account" with two
-   checkboxes, "Rent out places" and "Offer services" (at least one), posting to `/api/users/register-member` with `uses`.
-   Update the texts in `Pages/authCopy.js` (SL and EN) and the role tabs in `components/AuthShell.jsx`.
-7. **My profile** (`Pages/ProfilePage.jsx`): a "What you use Sidro for" card with `id="uses"` for members, buttons that call
-   `PUT /api/users/me/uses`, and status tags (waiting / approved) for each. The nav already links to `/profilepage#uses`.
-8. **Admin** (`Pages/settle/SettleAdminPage.jsx`): a "Providers to review" section from `/api/services/admin/providers` —
-   business name, type, registration number (to look up in the business register), email, approve / reject.
-9. Remove the Services tab from `Pages/settle/SettleLayout.jsx` and the old `Pages/settle/Service*.jsx` + `serviceOptions.js`
-   once nothing imports them (ask before deleting).
-10. Slovenian lines in `lib/sl.js` for every new text; add titles in `components/RouteTitle.jsx`.
-11. Update `DESIGN.md` (section 5 Navigation and roles, the change log) and click through as a guest, a student,
-    a member and the admin.
+The old Settle In service pages, `settle/serviceOptions.js` and the styles only they used were deleted (14 Dec).
+
+1. Click through as a student and as the admin (approve the test member and its service, then delete the test account).
+2. Then delete this file.
 
 ## Still open (product)
 

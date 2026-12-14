@@ -2,7 +2,7 @@
 
 The rules for how Sidro (Anchor in English) looks, reads and behaves. Check this before building a page; update it whenever a rule changes (in the same commit as the code).
 
-_Last updated: 18 November 2026_
+_Last updated: 14 December 2026_
 
 ---
 
@@ -12,12 +12,13 @@ _Last updated: 18 November 2026_
 
 **Name: Sidro in Slovenian, Anchor in English** (was "Kampus" briefly, and "Student Trade" before 2 Nov 2026). The name follows the language: public pages switch with the SL/EN button; the logged-in pages are English for now, so they say Anchor, and so do the confirmation email and server messages. The names live in one place, `client/src/lib/brand.js` (`BRAND_NAMES`, `brandFor(lang)`, `BRAND` = Anchor). In Slovenian the name declines like a noun: _Sidro_, _Sidra_ (after a negation: "Sidra ne morete uporabljati"). Check the .si/.com domains and trademarks before printing anything.
 
-A student platform for Slovenia (starting in Koper / University of Primorska, then Ljubljana and Maribor). One account, three platforms:
+A student platform for Slovenia (starting in Koper / University of Primorska, then Ljubljana and Maribor). One account, four platforms:
 
 | Platform | What it is | Status |
 |---|---|---|
 | **Housing** | Rooms, flats, sublets, "roommate wanted". Every listing is checked by a person before it goes live. Students message landlords with their rental profile attached. | Live |
 | **Marketplace** | Second-hand furniture, books, tech, bikes between students. | Live |
+| **Services** | Translations, tutoring, IT, help with paperwork, moving… offered by students, checked professionals and Sidro itself. Every service is checked by a person; Sidro takes no part in payments. | Live |
 | **Settle In** (SL: _Udomači se_, name not final) | A personal first-months checklist built from guides (residence permit, address, health insurance, tax number, bank, student work, boni), the guides themselves, a cost of living calculator. Later: deals, Q&A, organisations and events, faculty boards, the paid Coming to Slovenia service. | Live in part (checklist, guides, cost of living) |
 
 Shared across all three: in-app messaging (phone number stays private), verified profiles and reviews, reporting.
@@ -25,7 +26,7 @@ Shared across all three: in-app messaging (phone number stays private), verified
 **Who it's for**
 1. **Main:** students moving to Slovenia — from abroad (Erasmus, full-degree) or another city.
 2. **Students already here:** sell, sublet, find flatmates. They are the supply side.
-3. **Landlords and agencies:** list places for verified students. Housing only.
+3. **Members** (anyone who isn't a student): landlords and agencies who rent out places, professionals and businesses who offer services, or both. Each use is approved by an admin once.
 4. **Partners:** student organisations, ESN/Erasmus groups, international offices (distribution, free); local businesses and brands (student deals, paid).
 
 **Why us:** Facebook groups and classifieds have volume but no verification and plenty of scams; student-housing sites only do bookings. We combine verified students, checked housing, a second-hand marketplace and relocation help, run locally by students who went through the move.
@@ -89,7 +90,7 @@ Steel blue, stone beige and off-white, with **raspberry** as the one loud colour
 
 **Top bars** — `PublicNav` for everyone logged out (landing, log in, sign up, email confirmation) and `AppNav` for every logged-in page. See section 5.
 
-**Auth pages (`components/AuthShell.jsx`)** — `PublicNav` + "Back to the homepage" + one white card. The two sign-up pages add a **Student / Landlord or agency** switch at the top of the card and an ink side panel ("What you get as…") that links to that side's explainer on the landing page. Student panel on the left, landlord panel on the right, as on the landing page; on phones the form comes first. Behind it, the three landing scenes (room, desk, map) sit side by side, faded and blended into each other, with a calm area in the middle so the form stays readable; the background doesn't slide with the page.
+**Auth pages (`components/AuthShell.jsx`)** — `PublicNav` + "Back to the homepage" + one white card. The two sign-up pages add a **Student / Not a student** switch at the top of the card and an ink side panel ("What you get as…") that links to that side's explainer on the landing page. Student panel on the left, landlord panel on the right, as on the landing page; on phones the form comes first. Behind it, the three landing scenes (room, desk, map) sit side by side, faded and blended into each other, with a calm area in the middle so the form stays readable; the background doesn't slide with the page.
 
 **Housing quick links (`HousingLinks`)** — "My listings · Liked listings" at the top right of the browse page (and beside the "My listings" title); the current one is steel blue. Landlords only get My listings. Saved places are called **Liked listings** everywhere. My stays is in the account menu; landlords also get "Browse places" there. "Post a place" lives in the top bar. (`HousingTabs.jsx` is no longer used.)
 
@@ -156,29 +157,44 @@ Steel blue, stone beige and off-white, with **raspberry** as the one loud colour
 
 **"Coming soon" parts** — show them with a Soon tag and don't link them, so nobody lands on an empty page (the Settle In tab row and its side card do this).
 
-**Settle In (`/settle-in`, `si-`)** — Public Sans for text, Bricolage for headings. A tab row under the top bar: **Start · Guides · Services · Cost of living · Deals (Soon) · Community (Soon) · My faculty (Soon)**, plus **Editor** for admins. The current tab is ink with a steel-blue underline (raspberry stays for the one urgent thing).
+**Settle In (`/settle-in`, `si-`)** — Public Sans for text, Bricolage for headings. A tab row under the top bar: **Start · Guides · Cost of living · Deals (Soon) · Community (Soon) · My faculty (Soon)**, plus **Editor** for admins. The current tab is ink with a steel-blue underline (raspberry stays for the one urgent thing).
 - **Start:** guests see what Settle In is, the guides and Sign up. First visit: four questions (passport country, city, university, where you'll live, arrival date), filled in from the rental profile where it can. After that: progress line, the **Next step** card (ink, large) and the checklist by phase (Before you arrive · First week · First month · Later). Each step: a tick box, the title (opens the guide), a short summary, its deadline, "After: …" when it waits on other steps, and "Not for me". Ticking the residence permit asks for the date you got it; address registration's deadline counts from that. The open step with the nearest deadline (7 days or less) is the one raspberry chip. Side column: Cost of living, what's coming.
 - **Guides:** search and topic chips (in the address), cards with topic, phase, city and the date last checked. **A guide:** steps (numbered), what it costs, how long, common mistakes, sources with "the official page wins". Right column: your checklist box (Mark as done / Undo), What to bring (ticks remembered in this browser), Where (address, hours, map link). A translation with only a title and summary shows the rest in English, with a note.
 - **Cost of living:** pick a city, then a choice per category (where you live, how you eat, how you get around, phone, extras); each has an amount you can overwrite. Rent is the median of live listings in that city (3 or more, plus the bills estimate when bills aren't included); everything else comes from cost numbers entered in the Editor, each with a source. No number = the student types one. Total, a bar by category, and the residence-permit minimum next to it. Everything is in the address, so a link shares the estimate.
-- **Services (`/settle-in/services`):** students offer services to other students — certified translation, translation, tutoring, help with paperwork, moving, repairs, creative, other. Browse: search, language, city, "include online", category chips (all in the address); cards show category, the **Court interpreter** badge, title, short description, languages, price (fixed · per hour · per page · free · ask), city / online and, for logged-in people, who offers it. Guests see no names and only the start of the description. A service page: facts (price, languages, where), the description, "Sidro doesn't take part in payments", a message box on the right (opens the chat with a "Service" card in Messages) and the provider with View profile and reviews. Offer form: category cards with a hint each, title, description, languages, how you charge, city / online. **Every new service waits for review** (Editor → Services to review); a **certified translation only goes live with the Court interpreter badge**, which an admin gives after finding the person in the Ministry of Justice register of court interpreters (changing its languages takes the badge away and sends it back to review). Owners can edit, pause / put back and delete ("My services"); up to 10 open services each. Guides can point to services (document translation → court interpreters; residence permit → help with paperwork).
-- **Editor (`/settle-in/admin`, admins):** guides (status draft / live, who it's for, city, order, what comes first, deadline rule, the date to ask for, text in English / Slovenian / Macedonian, sources) and cost numbers. A live guide needs a source. The editor stays in English.
+- **Services** moved out of Settle In in December 2026 and is its own platform: see **Services** below. Guides can still point to services (document translation → court interpreters; residence permit → help with paperwork).
+- **Editor (`/settle-in/admin`, admins):** providers to review (members who offer services: type, registration number with a link to the AJPES business register, email; approve / reject), services to review, guides (status draft / live, who it's for, city, order, what comes first, deadline rule, the date to ask for, text in English / Slovenian / Macedonian, sources) and cost numbers. A live guide needs a source. The editor stays in English.
 - **Rules live on the server** (`server/lib/settleRules.js`): who a guide applies to (`eu`, `non_eu`, `foreign`, `slovenian`, `private`, `dorm`, `not_yet`, `country:MK`; all must hold), deadlines, the next step, and the checks on what people send. First guides: `server/db/settleSeed.js`, loaded with `node scripts/seed-settle.js` (never overwrites without `--force`).
 
+**Services (`/services`, `sv-`)** — its own platform, open to every account; guests can browse without students' names. Pages in `client/src/Pages/services/`, server rules in `server/lib/serviceRules.js`, API under `/api/services`. Same fonts and building blocks as Settle In (`si-btn`, `si-card`, `si-field` …) plus `sv-` classes in `Services.css`.
+- **Who offers:** every card has a kind tag — **Sidro** (admin; ink), **Student** (light blue), **Professional** (a member with an approved provider profile; raspberry tint).
+- **Browse (`/services`):** H1 "Services" with My services on the right. **Left sidebar** (white card, sticky): Offered by (Everyone · By Sidro · Students · Professionals), the category list with an icon each, Language, City + Include online, Clear filters. Each filter applies at once (one choice each, so no Apply button). Under 900px the sidebar folds behind "Filters (n)". **Right:** big search box (updates after a short pause), the count ("1–30 of 84 services") with Clear all, Sort (newest · price low→high · high→low), then on the first unfiltered page a **dark "By Sidro" band** with Sidro's own services (not repeated in the grid below), then the cards (`ServiceCard`, `.sv-grid`) and numbered pages. 30 a page. Everything is in the address: `?by=&category=&language=&city=&online=1&q=&sort=&page=`.
+- **A service (`/services/:id`):** category with its icon and the kind tag, title, the Court interpreter note, facts (price, languages, where), the description, "Sidro doesn't take part in payments". Right: a message box for every logged-in account (opens the chat with a "Service" card), the owner's box instead for the owner (status, Edit, Pause / Put it back, Delete), a sign-up box for guests; below it the provider (picture, name, headline, Provider page, View profile and reviews).
+- **Offer form (`/services/new`, `/services/:id/edit`):** category cards with an icon and a hint, a note on what isn't offered (someone's exam, assignment or graded project; health services), title, description, languages, how you charge, city / online. Members without a filled-in provider profile (or with a rejected one) are sent to the provider profile first and brought back; the server's `NOT_A_PROVIDER` answer does the same.
+- **My services (`/services/mine`):** members see where their provider profile stands on top (fill it in · waiting · approved · not approved, with a link to the profile), then their services with status.
+- **Provider profile (`/services/profile`):** offering as (just me · sole trader s.p. · company), business name and registration / tax number for businesses (to look up in AJPES), name shown, headline, about, website, city, languages. Members are checked once, and again when the name, type or registration number changes; students need no check.
+- **Provider page (`/services/providers/:id`):** header (picture or the Sidro mark, kind tag, name, headline, type · city · languages, website), About, their live services, a message box (opens a chat without a topic). Students' pages need a login; members' pages show once they're approved.
+- **Rules:** every new service is reviewed; members' services only show once their provider profile is approved; certified translation only with the Court interpreter badge (Ministry of Justice register); not offered on purpose: doing someone's graded work, health services. Up to 10 open services per account.
+
 **CSS class prefixes** — Vite loads all CSS globally, so each area uses its own prefix:
-`lp-` landing · `pn-` public top bar · `appnav-` logged-in top bar · `auth-` log in / sign up / confirmation · `brand-` logo · `hs-` housing and profile pages · `si-` Settle In · `mk-` marketplace additions · `ch-` messages · `mp-` my profile · `loc-` map pin picker.
+`lp-` landing · `pn-` public top bar · `appnav-` logged-in top bar · `auth-` log in / sign up / confirmation · `brand-` logo · `hs-` housing and profile pages · `si-` Settle In · `sv-` Services · `mk-` marketplace additions · `ch-` messages · `mp-` my profile · `loc-` map pin picker.
 
 ---
 
 ## 5. Navigation and roles
 
 **Top bar (logged in)**
-- Left: logo → the user's home (students `/marketplace`, landlords `/housing/mine`).
-- Students: platform switch **Marketplace · Housing · Settle In** in the exact middle of the bar, bold words with no background; the current one turns raspberry (the one place raspberry is used for navigation, so it is easy to see which platform you are on).
-- Landlords: no switch, a "Housing · for landlords" tag instead.
-- Right: context button (**Sell an item** on the marketplace, **Post a place** on housing, none elsewhere) · Messages icon · account menu.
-- Account menu: My profile · Rental profile (students) · How others see me · _Marketplace:_ My items (students) · _Housing:_ My places · Saved places (students) · My stays (students) · Log out.
+- Left: logo → the user's home (`homeFor(user)`: students `/marketplace`; members `/housing/mine` if they rent out places, else `/services`).
+- Students: platform switch **Marketplace · Housing · Services · Settle In** in the exact middle of the bar, bold words with no background; the current one turns raspberry (the one place raspberry is used for navigation, so it is easy to see which platform you are on).
+- Members: the switch shows only what they use: **Housing** (if they rent out places) and **Services**.
+- Right: context button (**Sell an item** on the marketplace, **Post a place** on housing, **Offer a service** on Services for students and members who offer services, none elsewhere) · Messages icon · account menu.
+- Account menu: My profile · Rental profile (students) · How others see me · _Marketplace:_ My items (students) · _Housing:_ My places · Saved places (students) · My stays (students) · _Services:_ My services · Provider profile (or "Start offering services" → `/profilepage#uses` for members who haven't) · Log out.
 - Phones (≤720px): the switch drops to its own full-width row; name and "Soon" tag hide.
 - No search in the top bar. Search lives inside each platform's page.
+
+**Accounts** (`server/lib/accounts.js`, client `lib/useCurrentUser.js`)
+- **Student** — university email. Marketplace, Housing, Services, Settle In.
+- **Member** — anyone else, any email; signs up at `/register/landlord` ("Not a student? Create an account") and ticks **Rent out places** and / or **Offer services** (at least one; `?for=services` ticks services). Each is approved by an admin once: `User.landlord_status` and the `ProviderProfile` row. The other one can be turned on later from My profile → **What you use Sidro for** (`#uses`, `PUT /api/users/me/uses`), which shows where each approval stands. Older `landlord` accounts are members who rent out places; code always uses the helpers (`isMember`, `hostsPlaces`, `approvedHost`, `offersServices`), never `role === 'landlord'`.
+- **Admin** — the owner; services they offer show as "By Sidro".
 
 **Top bar (logged out, `PublicNav`)** — the same bar on the landing page, log in, both sign-ups and email confirmation, so the same buttons are always in the same place.
 - Logo → the landing page (on the landing page it scrolls to the top).
@@ -222,17 +238,17 @@ Steel blue, stone beige and off-white, with **raspberry** as the one loud colour
 | `/housing/saved`, `/housing/stays` | students | |
 | `/settle-in` | students + guests | Start: checklist (guests: sign-up version). Landlords go to `/housing/mine` |
 | `/settle-in/guides`, `/settle-in/guides/:slug`, `/settle-in/cost` | students + guests | Guides and cost of living |
-| `/settle-in/admin` | admins | Guide and cost number editor, services to review |
-| `/settle-in/services`, `/settle-in/services/:id` | students + guests | Services (guests: no names) |
-| `/settle-in/services/new`, `/settle-in/services/mine`, `/settle-in/services/:id/edit` | students | Offer, list and edit your services |
+| `/settle-in/admin` | admins | Providers and services to review, guide and cost number editor |
+| `/services`, `/services/:id`, `/services/providers/:id` | everyone | Services, a service, a provider's page (guests: no students' names) |
+| `/services/new`, `/services/mine`, `/services/:id/edit`, `/services/profile` | logged in | Offer, list and edit your services; your provider profile. Old `/settle-in/services/…` addresses redirect |
 | `/profile/student` (rental profile) | students | See "Rental profile" below |
-| `/chatpage`, `/profilepage`, `/users/:id` | students + landlords | |
-| `/login`, `/register`, `/register/landlord` | logged out | Logged-in users go to `/` |
+| `/chatpage`, `/profilepage`, `/users/:id` | everyone logged in | |
+| `/login`, `/register`, `/register/landlord` | logged out | Logged-in users go to `/`. `/register/landlord` is the member sign-up (not a student) |
 | `/verify-pending`, `/verify-email` | everyone | Email confirmation |
 | `/forgot-password` | logged out | Ask for a reset link |
 | `/reset-password?token=…` | everyone | Set a new password from the emailed link |
 
-**Guards** (`components/RouteGuards.jsx`): `RequireAuth` (must be logged in), `StudentOnly` (landlords → `/housing/mine`), `PublicOnly`, `HomeSwitch`. Home paths are the constants `STUDENT_HOME` and `LANDLORD_HOME`.
+**Guards** (`components/RouteGuards.jsx`): `RequireAuth` (must be logged in), `StudentOnly` (members → their home), `HostsOrStudents` (Housing: students and members who rent out places), `PublicOnly`, `HomeSwitch`, `SettleServicesRedirect` (old Settle In service addresses). Members' home comes from `homeFor(user)`.
 
 The logged-in user's profile is loaded once per login and shared (`lib/useCurrentUser.js`). Call `refreshCurrentUser()` after the user changes their own name or photo.
 
@@ -314,6 +330,7 @@ Illustrations in `client/src/assets/landing/` are placeholders. Replace with rea
 
 ## 10. Change log
 
+- **2026-12-14** — **Member accounts and Services as its own platform** (section 4 "Services", section 5 "Accounts"). One non-student account type, `member`, who turns on Rent out places and / or Offer services (each approved once; old `landlord` accounts count as members who rent out places). New table `ProviderProfile` (needs `npx prisma db push`). Services moved from `/settle-in/services` to `/services` (API `/api/services`) with a filter sidebar, a "By Sidro" band, kind tags (Sidro · Student · Professional), provider profiles and provider pages; old addresses redirect and the Settle In tab is gone. Member sign-up has two tick boxes; My profile has "What you use Sidro for"; the Editor has Providers to review. The old `Pages/settle/Service*.jsx`, `settle/serviceOptions.js` and their `si-service-*` styles are deleted.
 - **2026-11-18** — **Settle In → Services** (for students, by students; section 4). New table `ServiceOffer` and `ChatTopic.service_offer_id` (needs `npx prisma db push`); routes under `/api/settle/services` (browse and read open to guests without names; offer, edit, pause, delete, contact need a login; review under `/api/settle/admin/services`); rules in `server/lib/serviceRules.js`; 8 new tests. Messages show a "Service" card for chats started from a service.
 - **2026-11-18** — **Settle In, first part.** Start page with a personal checklist, Guides, Cost of living, and an Editor for admins (section 4, "Settle In"). New tables `SettleProfile`, `Guide`, `ChecklistItem`, `CostItem` (needs `npx prisma db push`), API under `/api/settle` (guides and cost open to guests, rate-limited; admin routes check the role), 14 new tests. Ten first guides for Koper and students from North Macedonia (including getting documents translated by a court interpreter, which comes before the residence permit), each with sources (`node scripts/seed-settle.js`); SIM card and Buses and trains are drafts. Settle In lost its Soon tag in the top bar and footer; the landing page's Settle In column opens the guides and its Documents row is Live.
 - **2026-11-17** — Account basics. My profile → **Account**: change password (`PUT /api/users/me/password`, needs the current one) and delete account (`DELETE /api/users/me`, asks for the password; the database cascades remove items, places, photos rows, likes, chats and messages, reviews, reports, stays and the rental profile; the account's photos are then removed from S3 by `server/lib/storage.js`). Both limited to 10 tries / 15 min per account. **Privacy policy** (`/privacy`) and **Terms of use** (`/terms`) in SL and EN (`client/src/Pages/legalCopy.js`), linked from the app footer, the landing footer and both sign-up forms ("By creating an account you agree to…").

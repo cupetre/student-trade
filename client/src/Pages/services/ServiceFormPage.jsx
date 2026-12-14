@@ -1,37 +1,60 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import SettleLayout from './SettleLayout.jsx';
-import { SERVICE_CATEGORIES, SERVICE_CATEGORY_HINTS, PRICE_TYPES } from './serviceOptions';
-import { CITY_SUGGESTIONS } from './settleShared';
+import ServicesLayout from './ServicesLayout.jsx';
+import ServiceIcon from './ServiceIcon.jsx';
+import { SERVICE_CATEGORIES, SERVICE_CATEGORY_HINTS, PRICE_TYPES, CITY_SUGGESTIONS, COMMON_LANGUAGES } from './serviceOptions';
 import { apiRequest } from '../../lib/api';
 import { LANGUAGES } from '../../lib/profileOptions';
 import { useT } from '../../lib/i18n';
 
 const EMPTY = { category: '', title: '', description: '', languages: [], price_type: 'ask', price: '', city: '', online: false };
-const COMMON_LANGUAGES = ['sl', 'en', 'mk', 'sr', 'hr', 'bs', 'sq', 'it', 'de', 'uk', 'ru', 'tr'];
+const PRICED = ['fixed', 'hourly', 'per_page'];
 
-// Settle In → offer a service (/settle-in/services/new) or edit one (/settle-in/services/:id/edit)
+// Offer a service (/services/new) or edit one (/services/:id/edit).
+// Members need a provider profile first: without one (or with a rejected one)
+// they are sent to the provider profile editor, which brings them back here.
 const ServiceFormPage = () => {
     const { id } = useParams();
     const t = useT();
     const navigate = useNavigate();
     const [form, setForm] = useState(EMPTY);
-    const [loading, setLoading] = useState(Boolean(id));
+    const [loading, setLoading] = useState(true);
     const [errors, setErrors] = useState({});
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const [moreLangs, setMoreLangs] = useState(false);
 
+    const toProfile = (flash) => navigate('/services/profile', { replace: true, state: { flash, next: '/services/new' } });
+
     useEffect(() => {
-        if (!id) return;
-        apiRequest(`/api/services/${encodeURIComponent(id)}`).then(({ ok, data }) => {
-            setLoading(false);
-            if (!ok || !data.service.own) { setError(ok ? t('You can only edit your own services.') : data.error); return; }
-            const s = data.service;
-            setForm({ ...EMPTY, ...s, price: s.price ?? '', city: s.city || '' });
-            if (s.languages.some(l => !COMMON_LANGUAGES.includes(l))) setMoreLangs(true);
-        });
-    }, [id, t]);
+        let cancelled = false;
+        if (id) {
+            apiRequest(`/api/services/${encodeURIComponent(id)}`).then(({ ok, data }) => {
+                if (cancelled) return;
+                setLoading(false);
+                if (!ok || !data.service.own) { setError(ok ? t('You can only edit your own services.') : data.error); return; }
+                const s = data.service;
+                setForm({ ...EMPTY, ...s, price: s.price ?? '', city: s.city || '' });
+                if (s.languages.some(l => !COMMON_LANGUAGES.includes(l))) setMoreLangs(true);
+            });
+        } else {
+            // A member without a usable provider profile fills that in first. Signing up
+            // with "Offer services" makes an empty one, so empty counts as missing.
+            apiRequest('/api/services/profile/me').then(({ ok, data }) => {
+                if (cancelled) return;
+                const pr = data?.profile;
+                const empty = pr && !pr.display_name && !pr.headline && !pr.about;
+                if (ok && data.needs_approval && (!pr || empty || pr.status === 'rejected')) {
+                    toProfile(pr?.status === 'rejected'
+                        ? t('Your provider profile wasn’t approved. Update it and it will be checked again.')
+                        : t('Tell students who you are first. We check every new provider once.'));
+                    return;
+                }
+                setLoading(false);
+            });
+        }
+        return () => { cancelled = true; };
+    }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const set = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
     const toggleLang = (code) => setForm(f => ({ ...f, languages: f.languages.includes(code) ? f.languages.filter(l => l !== code) : [...f.languages, code] }));
@@ -41,26 +64,29 @@ const ServiceFormPage = () => {
         setSaving(true);
         setErrors({});
         setError('');
-        const body = { ...form, price: ['fixed', 'hourly', 'per_page'].includes(form.price_type) ? form.price : null };
+        const body = { ...form, price: PRICED.includes(form.price_type) ? form.price : null };
         const { ok, data } = await apiRequest(id ? `/api/services/${id}` : '/api/services', { method: id ? 'PUT' : 'POST', body });
         setSaving(false);
         if (!ok) {
+            // The server's word on who may offer: go and fill in the provider profile
+            if (data.code === 'NOT_A_PROVIDER') { toProfile(data.error); return; }
             if (data.field) setErrors({ [data.field]: data.error }); else setError(data.error);
             return;
         }
         navigate(`/services/${data.service.id}`);
     };
 
-    if (loading) return <SettleLayout><p className="si-muted si-center">{t('Loading…')}</p></SettleLayout>;
+    if (loading) return <ServicesLayout><p className="si-muted si-center">{t('Loading…')}</p></ServicesLayout>;
 
-    const needsPrice = ['fixed', 'hourly', 'per_page'].includes(form.price_type);
+    const needsPrice = PRICED.includes(form.price_type);
     const shownLangs = moreLangs ? Object.keys(LANGUAGES) : COMMON_LANGUAGES;
     const err = (f) => errors[f] && <em className="si-error">{errors[f]}</em>;
+    const back = id ? `/services/${id}` : '/services';
 
     return (
-        <SettleLayout>
-            <form className="si-narrow si-service-form" onSubmit={submit} noValidate>
-                <Link to={id ? `/services/${id}` : '/services'} className="si-back">{id ? t('Back to the service') : t('All services')}</Link>
+        <ServicesLayout narrow>
+            <form className="si-service-form" onSubmit={submit} noValidate>
+                <Link to={back} className="si-back">{id ? t('Back to the service') : t('All services')}</Link>
                 <h1>{id ? t('Edit your service') : t('Offer a service')}</h1>
                 <p className="si-muted">{t('New services are checked by a person before they go live.')}</p>
                 {error && <p className="si-error" role="alert">{error}</p>}
@@ -72,7 +98,7 @@ const ServiceFormPage = () => {
                             {Object.entries(SERVICE_CATEGORIES).map(([k, label]) => (
                                 <label key={k} className={`si-category-option${form.category === k ? ' is-on' : ''}`}>
                                     <input type="radio" name="category" value={k} checked={form.category === k} onChange={set('category')} />
-                                    <strong>{t(label)}</strong>
+                                    <strong className="sv-option-title"><ServiceIcon category={k} />{t(label)}</strong>
                                     <span>{t(SERVICE_CATEGORY_HINTS[k])}</span>
                                 </label>
                             ))}
@@ -82,6 +108,7 @@ const ServiceFormPage = () => {
                     {form.category === 'certified_translation' && (
                         <p className="si-note">{t('Certified translations can only be offered by court interpreters. Use the name you’re listed under in the Ministry of Justice register, so we can find you there before your service goes live.')}</p>
                     )}
+                    <p className="si-note">{t('Not offered on Sidro: doing someone’s exam, assignment or graded project for them (tutoring and help are fine), and health services such as massage.')}</p>
                 </div>
 
                 <div className="si-card si-form-stack">
@@ -129,8 +156,8 @@ const ServiceFormPage = () => {
                     <div className="si-form-row">
                         <label className="si-field">
                             <span>{t('City')}</span>
-                            <input list="si-form-cities" value={form.city} onChange={set('city')} aria-invalid={Boolean(errors.city)} />
-                            <datalist id="si-form-cities">{CITY_SUGGESTIONS.map(c => <option key={c} value={c} />)}</datalist>
+                            <input list="sv-form-cities" value={form.city} onChange={set('city')} aria-invalid={Boolean(errors.city)} />
+                            <datalist id="sv-form-cities">{CITY_SUGGESTIONS.map(c => <option key={c} value={c} />)}</datalist>
                             {err('city')}
                         </label>
                         <label className="si-check si-check--field">
@@ -143,10 +170,10 @@ const ServiceFormPage = () => {
                 <p className="si-muted si-small">{t('Students contact you through Sidro messages. Sidro doesn’t take part in payments: you agree on them yourselves.')}</p>
                 <div className="si-row-actions">
                     <button type="submit" className="si-btn" disabled={saving}>{saving ? t('Saving…') : id ? t('Save changes') : t('Send for review')}</button>
-                    <Link to={id ? `/services/${id}` : '/services'} className="si-linkbtn">{t('Cancel')}</Link>
+                    <Link to={back} className="si-linkbtn">{t('Cancel')}</Link>
                 </div>
             </form>
-        </SettleLayout>
+        </ServicesLayout>
     );
 };
 

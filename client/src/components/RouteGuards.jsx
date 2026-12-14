@@ -47,3 +47,9 @@ export function HomeSwitch({ landing }) {
     if (loading) return null;
     return <Navigate to={homeFor(user)} replace />;
 }
+
+// Services used to live under Settle In: /settle-in/services/12/edit → /services/12/edit
+export function SettleServicesRedirect() {
+    const { pathname, search } = useLocation();
+    return <Navigate to={pathname.replace(/^\/settle-in/, '') + search} replace />;
+}

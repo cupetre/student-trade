@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AppNav from '../components/AppNav.jsx';
 import Avatar from '../components/Avatar.jsx';
 import ReviewList from '../components/ReviewList.jsx';
@@ -7,7 +7,8 @@ import AccountSettings from '../components/AccountSettings.jsx';
 import { RatingSummary } from '../components/Stars.jsx';
 import { apiRequest } from '../lib/api';
 import { resolveMediaUrl } from '../lib/media';
-import { updateCurrentUser, isMember } from '../lib/useCurrentUser';
+import { updateCurrentUser, isMember, hostsPlaces, offersServices } from '../lib/useCurrentUser';
+import { brandFor } from '../lib/brand';
 import { useT, localeFor } from '../lib/i18n';
 import './housing/Housing.css';
 import './profile/Profile.css';
@@ -28,6 +29,53 @@ const Chevron = () => (
 
 // My profile (/profilepage): name, photo and bio, reviews about me, and
 // shortcuts to everything else that's mine. Same look as the housing pages.
+// Members: what they use Sidro for (renting out places, offering services),
+// each with where its approval stands, and a button to turn on the other one.
+// The top bar's account menu links here (/profilepage#uses).
+const USE_STATUS = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Not approved' };
+function UsesCard({ me, onChanged }) {
+    const t = useT();
+    const navigate = useNavigate();
+    const [busy, setBusy] = useState('');
+    const [error, setError] = useState('');
+
+    const turnOn = async (use) => {
+        setBusy(use);
+        setError('');
+        const { ok, data } = await apiRequest('/api/users/me/uses', { method: 'PUT', body: { [use]: true } });
+        setBusy('');
+        if (!ok) { setError(data.error); return; }
+        onChanged(data);
+        // A provider profile is what gets checked: fill it in straight away
+        if (use === 'services') navigate('/services/profile', { state: { flash: t('Tell students who you are first. We check every new provider once.') } });
+    };
+
+    const rows = [
+        { use: 'housing', label: t('Rent out places'), on: hostsPlaces(me), status: me.landlord_status, to: '/housing/mine', open: t('My places') },
+        { use: 'services', label: t('Offer services'), on: offersServices(me), status: me.provider_status, to: '/services/mine', open: t('My services') },
+    ];
+    return (
+        <section id="uses" className="mp-card mp-uses" aria-labelledby="mp-uses-title">
+            <h2 id="mp-uses-title">{t('What you use {brand} for', { brand: brandFor(t.lang) })}</h2>
+            <ul>
+                {rows.map(r => (
+                    <li key={r.use}>
+                        <span className="mp-uses-label">
+                            <strong>{r.label}</strong>
+                            {r.on && <span className={`mp-use-status mp-use-status--${r.status}`}>{t(USE_STATUS[r.status] || 'Waiting for approval')}</span>}
+                        </span>
+                        {r.on
+                            ? <Link to={r.to} className="hs-link-btn">{r.open}</Link>
+                            : <button type="button" className="hs-btn hs-btn--ghost hs-btn--small" disabled={Boolean(busy)} onClick={() => turnOn(r.use)}>{busy === r.use ? t('Saving…') : t('Turn on')}</button>}
+                    </li>
+                ))}
+            </ul>
+            <p className="mp-uses-note">{t('We check each one once before your listings or services show to students.')}</p>
+            {error && <p className="hs-field-error" role="alert">{error}</p>}
+        </section>
+    );
+}
+
 const ProfilePage = () => {
     const t = useT();
     const [me, setMe] = useState(null);
@@ -62,6 +110,13 @@ const ProfilePage = () => {
         });
         return () => { cancelled = true; };
     }, []);
+
+    // /profilepage#uses (from the account menu): scroll there once the page has loaded
+    const location = useLocation();
+    const loaded = Boolean(me);
+    useEffect(() => {
+        if (loaded && location.hash === '#uses') document.getElementById('uses')?.scrollIntoView({ block: 'start' });
+    }, [loaded, location.hash]);
 
     // Free the photo preview when it's replaced or the page closes
     useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
@@ -147,7 +202,9 @@ const ProfilePage = () => {
         ? { count: reviews.length, average: reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviews.length }
         : null;
 
-    const roleTag = landlord
+    const roleTag = landlord && !hostsPlaces(me)
+        ? <span className="hs-tag">{t('Member')}</span>
+        : landlord
         ? (me.landlord_status === 'approved' ? <span className="hs-tag hs-tag--good">{t('Verified landlord')}</span> : <span className="hs-tag">{t('Landlord · being reviewed')}</span>)
         : <span className="hs-tag hs-tag--good">{t('Verified student')}</span>;
 
@@ -257,6 +314,12 @@ const ProfilePage = () => {
 
                     {/* ---- shortcuts ---- */}
                     <aside className="mp-side" aria-label={t('Your things')}>
+                        {landlord && (
+                            <UsesCard me={me} onChanged={(data) => {
+                                setMe(data);
+                                updateCurrentUser({ landlord_status: data.landlord_status, provider_status: data.provider_status });
+                            }} />
+                        )}
                         {!landlord && (
                             <Link to="/profile/student" className={`mp-card mp-rental ${rentalComplete ? 'is-done' : ''}`}>
                                 <span className="mp-rental-text">
@@ -284,11 +347,14 @@ const ProfilePage = () => {
                                     <Chevron />
                                 </Link>
                             )}
-                            <Link to="/housing/mine">
-                                <span>{t('My places')}</span>
-                                {counts.places !== null && <span className="mp-count">{counts.places}</span>}
-                                <Chevron />
-                            </Link>
+                            {(!landlord || hostsPlaces(me)) && (
+                                <Link to="/housing/mine">
+                                    <span>{t('My places')}</span>
+                                    {counts.places !== null && <span className="mp-count">{counts.places}</span>}
+                                    <Chevron />
+                                </Link>
+                            )}
+                            {(!landlord || offersServices(me)) && <Link to="/services/mine"><span>{t('My services')}</span><Chevron /></Link>}
                             {!landlord && <Link to="/housing/saved"><span>{t('Saved places')}</span><Chevron /></Link>}
                             {!landlord && <Link to="/housing/stays"><span>{t('My stays')}</span><Chevron /></Link>}
                             <Link to="/chatpage"><span>{t('Messages')}</span><Chevron /></Link>

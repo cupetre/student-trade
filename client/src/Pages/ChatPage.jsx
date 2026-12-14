@@ -13,7 +13,7 @@ import { formatEuro } from '../lib/housingOptions';
 import { useT, localeFor } from '../lib/i18n';
 import './housing/Housing.css';
 import './ChatPage.css';
-import { servicePrice } from './settle/serviceOptions';
+import { servicePrice } from './services/serviceOptions';
 
 const MAX_LENGTH = 2000;
 

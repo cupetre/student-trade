@@ -8,7 +8,7 @@ import { translate } from '../lib/i18n';
 // Every page follows the SL/EN switch (app titles are translated through lib/sl.js).
 const PUBLIC_TITLES = [
     ['/login', { sl: 'Prijava', en: 'Log in' }],
-    ['/register/landlord', { sl: 'Registracija za najemodajalce', en: 'Landlord sign up' }],
+    ['/register/landlord', { sl: 'Registracija (nisem študent)', en: 'Sign up (not a student)' }],
     ['/register', { sl: 'Registracija', en: 'Sign up' }],
     ['/verify-pending', { sl: 'Potrdite e-naslov', en: 'Confirm your email' }],
     ['/verify-email', { sl: 'Potrdite e-naslov', en: 'Confirm your email' }],
@@ -25,9 +25,13 @@ const APP_TITLES = [
     ['/marketplace', 'Marketplace'],
     ['/housing', 'Housing'],
     ['/settle-in/guides', 'Guides'],
-    ['/settle-in/services', 'Services'],
     ['/settle-in/cost', 'Cost of living'],
     ['/settle-in/admin', 'Editor'],
+    ['/services/new', 'Offer a service'],
+    ['/services/mine', 'My services'],
+    ['/services/profile', 'Provider profile'],
+    ['/services/providers/', 'Provider page'],
+    ['/services', 'Services'],
     ['/settle-in', 'Settle In'],
     ['/chatpage', 'Messages'],
     ['/profilepage', 'My profile'],

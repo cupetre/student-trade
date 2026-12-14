@@ -28,12 +28,14 @@ import GuidesPage from './Pages/settle/GuidesPage.jsx';
 import GuidePage from './Pages/settle/GuidePage.jsx';
 import CostPage from './Pages/settle/CostPage.jsx';
 import SettleAdminPage from './Pages/settle/SettleAdminPage.jsx';
-import ServicesPage from './Pages/settle/ServicesPage.jsx';
-import ServicePage from './Pages/settle/ServicePage.jsx';
-import ServiceFormPage from './Pages/settle/ServiceFormPage.jsx';
-import MyServicesPage from './Pages/settle/MyServicesPage.jsx';
+import ServicesPage from './Pages/services/ServicesPage.jsx';
+import ServicePage from './Pages/services/ServicePage.jsx';
+import ServiceFormPage from './Pages/services/ServiceFormPage.jsx';
+import MyServicesPage from './Pages/services/MyServicesPage.jsx';
+import ProviderProfilePage from './Pages/services/ProviderProfilePage.jsx';
+import ProviderPage from './Pages/services/ProviderPage.jsx';
 import LegalPage from './Pages/LegalPage.jsx';
-import { RequireAuth, PublicOnly, HomeSwitch, StudentOnly } from './components/RouteGuards.jsx';
+import { RequireAuth, PublicOnly, HomeSwitch, StudentOnly, SettleServicesRedirect } from './components/RouteGuards.jsx';
 import { installFetchWrapper } from './lib/auth';
 import { appLog } from './lib/logger';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
@@ -89,21 +91,17 @@ root.render(
       <Route path="/settle-in/guides/:slug" element={<StudentOnly>{app(<GuidePage />)}</StudentOnly>} />
       <Route path="/settle-in/cost" element={<StudentOnly>{app(<CostPage />)}</StudentOnly>} />
       <Route path="/settle-in/admin" element={<RequireAuth>{app(<SettleAdminPage />)}</RequireAuth>} />
-      {/* Services: open to every account (students, members, Sidro). INTERIM (Dec 2026): /services shows
-          the older Settle In service pages until the new ones in Pages/services/ are finished (see HANDOFF.md).
-          The provider profile editor and provider pages aren't built yet, so those addresses go to /services. */}
+      {/* Services: open to every account (students, members, Sidro); browsing, a service and a provider's page work for guests too */}
       <Route path="/services" element={app(<ServicesPage />)} />
-      <Route path="/services/new" element={<RequireAuth>{app(<ServiceFormPage />)}</RequireAuth>} />
+      <Route path="/services/new" element={<RequireAuth>{app(<ServiceFormPage key="new" />)}</RequireAuth>} />
       <Route path="/services/mine" element={<RequireAuth>{app(<MyServicesPage />)}</RequireAuth>} />
-      <Route path="/services/profile" element={<Navigate to="/services" replace />} />
-      <Route path="/services/providers/:id" element={<Navigate to="/services" replace />} />
-      <Route path="/services/:id/edit" element={<RequireAuth>{app(<ServiceFormPage />)}</RequireAuth>} />
+      <Route path="/services/profile" element={<RequireAuth>{app(<ProviderProfilePage />)}</RequireAuth>} />
+      <Route path="/services/providers/:id" element={app(<ProviderPage />)} />
+      <Route path="/services/:id/edit" element={<RequireAuth>{app(<ServiceFormPage key="edit" />)}</RequireAuth>} />
       <Route path="/services/:id" element={app(<ServicePage />)} />
-      <Route path="/settle-in/services" element={<Navigate to="/services" replace />} />
-      <Route path="/settle-in/services/new" element={<RequireAuth>{app(<ServiceFormPage />)}</RequireAuth>} />
-      <Route path="/settle-in/services/mine" element={<RequireAuth>{app(<MyServicesPage />)}</RequireAuth>} />
-      <Route path="/settle-in/services/:id/edit" element={<RequireAuth>{app(<ServiceFormPage />)}</RequireAuth>} />
-      <Route path="/settle-in/services/:id" element={app(<ServicePage />)} />
+      {/* Old Settle In addresses (links in old chats and bookmarks) */}
+      <Route path="/settle-in/services" element={<SettleServicesRedirect />} />
+      <Route path="/settle-in/services/*" element={<SettleServicesRedirect />} />
 
       {/* The rest of the app: only for logged-in users, everyone else goes to /login */}
       <Route path="/profilepage" element={<RequireAuth>{app(<Profile />)}</RequireAuth>} />
