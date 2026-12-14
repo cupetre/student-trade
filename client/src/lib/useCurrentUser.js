@@ -72,14 +72,38 @@ export function useCurrentUser() {
     return state;
 }
 
-export function isLandlord(user) {
-    return user?.role === 'landlord';
+/*
+  Kinds of accounts (server copy: server/lib/accounts.js)
+  - student: university email; everything for students.
+  - member: anyone else. Chooses what they use Sidro for: renting out places
+    (landlord_status) and / or offering services (provider_status). Accounts
+    made before 30 Nov 2026 have role 'landlord' and count as members.
+  - admin: you. Your services show as "By Sidro".
+*/
+export function isMember(user) {
+    return user?.role === 'member' || user?.role === 'landlord';
+}
+
+// A member who turned on "rent out places" (approved or still waiting)
+export function hostsPlaces(user) {
+    return isMember(user) && Boolean(user.landlord_status);
+}
+
+// Has a provider profile (pending, approved or rejected): offers services
+export function offersServices(user) {
+    return Boolean(user?.provider_status);
+}
+
+// Where an account starts after logging in
+export function homeFor(user) {
+    if (!isMember(user)) return '/marketplace';
+    return hostsPlaces(user) ? '/housing/mine' : '/services';
 }
 
 // Which listing types this user may post (mirrors postingProblem() on the server)
 export function allowedListingTypes(user) {
     if (!user) return [];
     if (user.role === 'admin') return ['rental', 'sublet', 'roommate'];
-    if (user.role === 'landlord') return user.landlord_status === 'approved' ? ['rental'] : [];
+    if (isMember(user)) return user.landlord_status === 'approved' ? ['rental'] : [];
     return ['sublet', 'roommate'];
 }

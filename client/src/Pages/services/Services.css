@@ -1,0 +1,52 @@
+/* Services (/services): sv- classes. Builds on the Settle In styles
+   (SettleInPage.css: si-btn, si-field, si-chip, si-card, si-badge …).
+   Colours, corners and page width come from index.css (--c-*, --radius*, --page-*). */
+
+.sv-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.sv-grid > li { min-width: 0; display: flex; }
+
+.sv-card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px;
+    background: var(--c-paper);
+    border: 1px solid var(--c-stone);
+    border-radius: var(--radius-lg, 14px);
+    color: var(--c-ink);
+    text-decoration: none;
+    transition: border-color 150ms ease, transform 150ms ease;
+}
+.sv-card:hover { border-color: var(--c-blue); transform: translateY(-1px); }
+.sv-card:focus-visible { outline: 3px solid var(--c-attention); outline-offset: 2px; }
+.sv-card--sidro { border-top: 4px solid var(--c-ink); }
+.sv-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sv-card-cat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--c-muted); }
+.sv-icon { width: 20px; height: 20px; flex: none; color: var(--c-blue-dark); }
+.sv-card-title { font-size: 18px; line-height: 1.3; text-wrap: balance; }
+.sv-card:hover .sv-card-title { color: var(--c-blue); }
+.sv-card-summary { color: var(--c-muted); font-size: 15px; line-height: 1.5; }
+.sv-card-langs { font-size: 14px; }
+.sv-card-bottom { margin-top: auto; padding-top: 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--c-stone-soft); font-size: 14px; }
+.sv-card-price { font-weight: 700; font-size: 16px; }
+
+/* Who offers it */
+.sv-kind { font-size: 12px; font-weight: 800; letter-spacing: 0.02em; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.sv-kind--sidro { background: var(--c-ink); color: #ffffff; }
+.sv-kind--student { background: var(--c-blue-light); color: var(--c-blue-dark); }
+.sv-kind--professional { background: var(--c-attention-soft); color: var(--c-attention-dark); }
+
+.sv-provider-line { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
+.sv-provider-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-sidro-mark {
+    width: 28px; height: 28px; flex: none;
+    display: inline-grid; place-items: center;
+    border-radius: 50%;
+    background: var(--c-ink); color: #ffffff;
+    font-weight: 800; font-size: 14px;
+}
+
+/* On a public profile: heading with a link beside it */
+.sp-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.sp-section-head h2 { margin: 0; }

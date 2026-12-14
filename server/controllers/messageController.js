@@ -4,6 +4,7 @@ const { toId } = require('../lib/parse');
 const { toChatSummary } = require('../lib/dto');
 const { findUserWithProfile, haveChatted } = require('../models/profileModels.js');
 const { missingProfileFields } = require('../lib/profileValidation');
+const { hostsPlaces } = require('../lib/accounts');
 
 async function createChat(req, res) {
     const user1_id = req.user.id;
@@ -13,11 +14,11 @@ async function createChat(req, res) {
     if (user2_id === user1_id) return res.status(400).json({ error: "You can't start a chat with yourself" });
 
     try {
-        // Students write to landlords only with a complete profile (same rule as
-        // the housing "Message" button, so it can't be skipped through this endpoint)
+        // Students write to people renting out places only with a complete profile
+        // (same rule as the housing "Message" button, so it can't be skipped through this endpoint)
         const [me, other] = await Promise.all([findUserWithProfile(user1_id), findUserWithProfile(user2_id)]);
         if (!other) return res.status(404).json({ error: 'User not found' });
-        if (me && me.role === 'student' && other.role === 'landlord' && !(await haveChatted(user1_id, user2_id))) {
+        if (me && me.role === 'student' && hostsPlaces(other) && !(await haveChatted(user1_id, user2_id))) {
             const missing = missingProfileFields(me, me.studentProfile);
             if (missing.length) {
                 return res.status(403).json({

@@ -1,21 +1,22 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import Logo from './Logo.jsx';
-import { useCurrentUser, isLandlord } from '../lib/useCurrentUser';
+import { useCurrentUser, isMember, hostsPlaces } from '../lib/useCurrentUser';
 import { isLoggedIn } from '../lib/auth';
 import { useT } from '../lib/i18n';
 import './AppFooter.css';
 
 /*
   The footer under every logged-in page (added once in main.jsx, not per page).
-  Same width as the pages (--page-max). Links follow the role: landlords only
-  get Housing; students get all three platforms and their own shortcuts.
+  Same width as the pages (--page-max). Links follow the account: members get
+  Services (and Housing if they rent out places); students get everything.
 */
 const AppFooter = () => {
     const { user } = useCurrentUser();
     const t = useT();
     const guest = !isLoggedIn();
-    const landlord = isLandlord(user);
+    const member = isMember(user);
+    const hosts = !member || hostsPlaces(user);
     const year = new Date().getFullYear();
 
     return (
@@ -29,9 +30,10 @@ const AppFooter = () => {
 
                 <nav className="app-footer-col" aria-label={t('Platforms')}>
                     <h2>{t('Platforms')}</h2>
-                    <Link to="/housing">{t('Housing')}</Link>
-                    {!landlord && <Link to="/marketplace">{t('Marketplace')}</Link>}
-                    {!landlord && <Link to="/settle-in">{t('Settle In')}</Link>}
+                    {hosts && <Link to="/housing">{t('Housing')}</Link>}
+                    {!member && <Link to="/marketplace">{t('Marketplace')}</Link>}
+                    <Link to="/services">{t('Services')}</Link>
+                    {!member && <Link to="/settle-in">{t('Settle In')}</Link>}
                 </nav>
 
                 {guest ? (
@@ -39,18 +41,19 @@ const AppFooter = () => {
                         <h2>{t('Your account')}</h2>
                         <Link to="/register">{t('Sign up')}</Link>
                         <Link to="/login">{t('Log in')}</Link>
-                        <Link to="/register/landlord">{t('For landlords')}</Link>
+                        <Link to="/register/landlord">{t('Not a student? Sign up here')}</Link>
                     </nav>
                 ) : (
                     <nav className="app-footer-col" aria-label={t('Your account')}>
                         <h2>{t('Your account')}</h2>
                         <Link to="/profilepage">{t('My profile')}</Link>
-                        {!landlord && <Link to="/profile/student">{t('Rental profile')}</Link>}
+                        {!member && <Link to="/profile/student">{t('Rental profile')}</Link>}
                         <Link to="/chatpage">{t('Messages')}</Link>
-                        <Link to="/housing/mine">{t('My listings')}</Link>
-                        {!landlord && <Link to="/housing/saved">{t('Liked listings')}</Link>}
-                        {!landlord && <Link to="/marketplace/mine">{t('My items')}</Link>}
-                        {!landlord && <Link to="/marketplace/liked">{t('Liked items')}</Link>}
+                        {hosts && <Link to="/housing/mine">{t('My listings')}</Link>}
+                        {!member && <Link to="/housing/saved">{t('Liked listings')}</Link>}
+                        {!member && <Link to="/marketplace/mine">{t('My items')}</Link>}
+                        {!member && <Link to="/marketplace/liked">{t('Liked items')}</Link>}
+                        <Link to="/services/mine">{t('My services')}</Link>
                     </nav>
                 )}
 

@@ -8,23 +8,30 @@ import { LANGUAGES, useLanguage } from '../lib/language';
 import { useT } from '../lib/i18n';
 import { rememberReturn } from '../lib/returnTo';
 import { resolveMediaUrl } from '../lib/media';
-import { useCurrentUser, isLandlord } from '../lib/useCurrentUser';
+import { useCurrentUser, isMember, hostsPlaces, offersServices, homeFor } from '../lib/useCurrentUser';
 import { useUnreadCount } from '../lib/unread';
-import { STUDENT_HOME, LANDLORD_HOME } from './RouteGuards.jsx';
 import './AppNav.css';
 
-// The three platforms students can switch between
+// The platforms in the switch. Students and guests see all four; member
+// accounts see Housing (if they rent out places) and Services.
 const PLATFORMS = [
     { key: 'market', to: '/marketplace', label: 'Marketplace' },
     { key: 'housing', to: '/housing', label: 'Housing' },
+    { key: 'services', to: '/services', label: 'Services' },
     { key: 'settle', to: '/settle-in', label: 'Settle In' },
 ];
 
 function platformFor(pathname) {
     if (pathname.startsWith('/marketplace')) return 'market';
     if (pathname.startsWith('/housing')) return 'housing';
+    if (pathname.startsWith('/services')) return 'services';
     if (pathname.startsWith('/settle-in')) return 'settle';
     return null;
+}
+
+function platformsFor(user) {
+    if (!isMember(user)) return PLATFORMS;
+    return PLATFORMS.filter(p => p.key === 'services' || (p.key === 'housing' && hostsPlaces(user)));
 }
 
 const Icon = ({ name }) => (
@@ -37,10 +44,9 @@ const Icon = ({ name }) => (
 
 /*
   Top bar for the app pages.
-  - Students: Marketplace / Housing / Settle In switch.
-  - Landlords: housing only, no switch.
-  - Visitors without an account (on the pages they may browse): Marketplace /
-    Housing, the language switch, Log in and Sign up.
+  - Students and visitors: Marketplace / Housing / Services / Settle In.
+  - Member accounts: Housing (if they rent out places) and Services.
+  - Visitors also get the language switch, Log in and Sign up.
   `action` replaces the default button on the right: { label, onClick } or { label, to }.
   By default Housing pages get "Post a place"; other pages get no button.
 */
@@ -56,7 +62,7 @@ const AppNav = ({ action }) => {
     const guest = !isLoggedIn();
     const unread = useUnreadCount();
 
-    const landlord = isLandlord(user);
+    const member = isMember(user);
     const current = platformFor(pathname);
 
     // Close the account menu on outside click or Escape
@@ -83,9 +89,10 @@ const AppNav = ({ action }) => {
     const DEFAULT_BUTTONS = {
         housing: { label: t('Post a place'), to: '/housing/new' },
         market: { label: t('Sell an item'), to: '/marketplace/new' },
+        services: (!member || offersServices(user)) ? { label: t('Offer a service'), to: '/services/new' } : null,
     };
     const button = guest ? null : (action || DEFAULT_BUTTONS[current] || null);
-    const platforms = guest ? PLATFORMS.filter(p => !p.soon) : PLATFORMS;
+    const platforms = guest ? PLATFORMS : platformsFor(user);
     const here = pathname + search;
 
     const languageSwitch = (
@@ -101,11 +108,11 @@ const AppNav = ({ action }) => {
     return (
         <header className="appnav">
             <div className="appnav-inner">
-                <Link to={guest ? '/' : landlord ? LANDLORD_HOME : STUDENT_HOME} className="appnav-logo" aria-label={t('{brand}, home', { brand })}>
+                <Link to={guest ? '/' : homeFor(user)} className="appnav-logo" aria-label={t('{brand}, home', { brand })}>
                     <Logo size={32} hideWordOnPhone />
                 </Link>
 
-                {(guest || (user && !landlord)) && (
+                {(guest || user) && platforms.length > 1 && (
                     <nav className="appnav-switch" aria-label={t('Platforms')}>
                         {platforms.map(p => (
                             <NavLink
@@ -120,7 +127,6 @@ const AppNav = ({ action }) => {
                         ))}
                     </nav>
                 )}
-                {landlord && <span className="appnav-badge">{t('Housing · for landlords')}</span>}
 
                 {guest ? (
                     <div className="appnav-actions">
@@ -157,13 +163,13 @@ const AppNav = ({ action }) => {
                                 <div className="appnav-menu" role="menu">
                                     <div className="appnav-menu-head">
                                         <strong>{user?.fullname || t('Your account')}</strong>
-                                        <span>{landlord ? t('Landlord account') : t('Student account')}</span>
+                                        <span>{member ? t('Sidro account') : user?.role === 'admin' ? t('Admin') : t('Student account')}</span>
                                     </div>
                                     <Link role="menuitem" to="/profilepage">{t('My profile')}</Link>
-                                    {!landlord && <Link role="menuitem" to="/profile/student">{t('Rental profile')}</Link>}
+                                    {!member && <Link role="menuitem" to="/profile/student">{t('Rental profile')}</Link>}
                                     {user?.id && <Link role="menuitem" to={`/users/${user.id}`}>{t('How others see me')}</Link>}
 
-                                    {!landlord && (
+                                    {!member && (
                                         <>
                                             <p className="appnav-menu-label">{t('Marketplace')}</p>
                                             <Link role="menuitem" to="/marketplace/mine">{t('My items')}</Link>
@@ -171,11 +177,20 @@ const AppNav = ({ action }) => {
                                         </>
                                     )}
 
-                                    <p className="appnav-menu-label">{t('Housing')}</p>
-                                    {landlord && <Link role="menuitem" to="/housing">{t('Browse places')}</Link>}
-                                    <Link role="menuitem" to="/housing/mine">{t('My listings')}</Link>
-                                    {!landlord && <Link role="menuitem" to="/housing/saved">{t('Liked listings')}</Link>}
-                                    {!landlord && <Link role="menuitem" to="/housing/stays">{t('My stays')}</Link>}
+                                    {(!member || hostsPlaces(user)) && (
+                                        <>
+                                            <p className="appnav-menu-label">{t('Housing')}</p>
+                                            {member && <Link role="menuitem" to="/housing">{t('Browse places')}</Link>}
+                                            <Link role="menuitem" to="/housing/mine">{t('My listings')}</Link>
+                                            {!member && <Link role="menuitem" to="/housing/saved">{t('Liked listings')}</Link>}
+                                            {!member && <Link role="menuitem" to="/housing/stays">{t('My stays')}</Link>}
+                                        </>
+                                    )}
+
+                                    <p className="appnav-menu-label">{t('Services')}</p>
+                                    {(!member || offersServices(user)) && <Link role="menuitem" to="/services/mine">{t('My services')}</Link>}
+                                    {(!member || offersServices(user)) && <Link role="menuitem" to="/services/profile">{t('Provider profile')}</Link>}
+                                    {member && !offersServices(user) && <Link role="menuitem" to="/profilepage#uses">{t('Start offering services')}</Link>}
 
                                     <div className="appnav-menu-lang">
                                         <span>{t('Language')}</span>

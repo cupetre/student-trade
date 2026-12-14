@@ -21,7 +21,7 @@ async function updateUserProfile({ id, fullname, bio, profilePicPath }) {
     });
 }
 
-async function registerUserData({ fullname, email, password, verificationTokenHash, verificationExpiresAt, verificationSentAt, role = 'student', landlordStatus = null, phone = null }) {
+async function registerUserData({ fullname, email, password, verificationTokenHash, verificationExpiresAt, verificationSentAt, role = 'student', landlordStatus = null, phone = null, providerProfile = false }) {
     const hashedpassword = await bcrypt.hash(password, 10);
 
     return prisma.user.create({
@@ -36,6 +36,8 @@ async function registerUserData({ fullname, email, password, verificationTokenHa
             role,
             landlord_status: landlordStatus,
             phone,
+            // "Offer services" chosen at sign-up: a provider profile waiting for review
+            ...(providerProfile ? { providerProfile: { create: { status: 'pending' } } } : {}),
         },
     });
 }
@@ -115,7 +117,22 @@ async function listUserPhotoUrls(id) {
 async function viewInformation(owner_id) {
     return prisma.user.findUnique({
         where: { id: owner_id },
-        select: { id: true, fullname: true, email: true, bio: true, profile_picture: true, created_at: true, role: true, landlord_status: true },
+        select: {
+            id: true, fullname: true, email: true, bio: true, profile_picture: true, created_at: true, role: true, landlord_status: true,
+            providerProfile: { select: { status: true } },
+        },
+    });
+}
+
+// A member turns on "rent out places" or "offer services" later (My profile → What you use Sidro for)
+async function turnOnUses(id, { housing, services, landlordStatus }) {
+    return prisma.$transaction(async (tx) => {
+        if (housing) {
+            await tx.user.updateMany({ where: { id, landlord_status: null }, data: { landlord_status: landlordStatus } });
+        }
+        if (services) {
+            await tx.providerProfile.upsert({ where: { user_id: id }, create: { user_id: id, status: 'pending' }, update: {} });
+        }
     });
 }
 
@@ -161,6 +178,7 @@ module.exports = {
     registerUserData,
     loginUserData,
     viewInformation,
+    turnOnUses,
     setVerificationToken,
     findUserByVerificationTokenHash,
     markEmailVerified,

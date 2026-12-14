@@ -221,6 +221,10 @@ function SideColumn() {
     const t = useT();
     return (
         <aside className="si-side">
+            <Link to="/services" className="si-card si-side-card si-side-link">
+                <strong>{t('Services from students')}</strong>
+                <span>{t('Court translations, tutoring, someone to come with you to the upravna enota.')}</span>
+            </Link>
             <Link to="/settle-in/cost" className="si-card si-side-card si-side-link">
                 <strong>{t('Cost of living')}</strong>
                 <span>{t('What a month costs in your city, from real rents on Sidro.')}</span>

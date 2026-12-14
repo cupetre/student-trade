@@ -5,7 +5,7 @@ import SceneBackdrop from '../../components/SceneBackdrop.jsx';
 import HousingCard from '../../components/HousingCard.jsx';
 import { apiRequest } from '../../lib/api';
 import { resolveMediaUrl } from '../../lib/media';
-import { useCurrentUser, allowedListingTypes } from '../../lib/useCurrentUser';
+import { useCurrentUser, allowedListingTypes, isMember } from '../../lib/useCurrentUser';
 import { useT } from '../../lib/i18n';
 import {
     LISTING_TYPES, PROPERTY_TYPES, FURNISHING, AMENITIES, LANGUAGES, CITY_SUGGESTIONS, MAX_PHOTOS, toDateInput,
@@ -130,7 +130,7 @@ const HousingFormPage = () => {
     const pickerRef = useRef(null);
 
     const allowedTypes = allowedListingTypes(user);
-    const landlordPending = user?.role === 'landlord' && user.landlord_status !== 'approved';
+    const landlordPending = isMember(user) && user.landlord_status !== 'approved';
 
     useEffect(() => {
         if (!editing) return undefined;
@@ -360,7 +360,7 @@ const HousingFormPage = () => {
                                     </div>
                                     {errors.listing_type && <p className="hs-field-error">{t(errors.listing_type)}</p>}
                                     {user?.role === 'student' && (
-                                        <p className="hs-hint">{t('Renting out a place as the owner or an agency?')} <Link to="/register/landlord">{t('Create a landlord account')}</Link>.</p>
+                                        <p className="hs-hint">{t('Renting out a place as the owner or an agency?')} <Link to="/register/landlord">{t('Create a non-student account')}</Link>.</p>
                                     )}
                                 </div>
 

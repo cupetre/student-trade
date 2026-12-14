@@ -25,9 +25,10 @@ model User {
   // Email verification: accounts can't log in until email_verified is true.
   // We store only a SHA-256 hash of the emailed token, never the token itself,
   // so a leaked database can't be used to verify accounts.
-  // student (university email) | landlord (any email, approved by hand) | admin
+  // student (university email) | member (any email) | admin — see lib/accounts.js.
+  // 'landlord' = a member account made before 30 Nov 2026; treated as a member that rents out places.
   role            String  @default("student") @db.VarChar(20)
-  // landlords only: pending | approved | rejected
+  // "Rent out places" turned on: pending | approved | rejected (empty = not renting out)
   landlord_status String? @db.VarChar(20)
   phone           String? @db.VarChar(50)
 
@@ -58,6 +59,8 @@ model User {
   tenanciesAsStudent  Tenancy[]   @relation("TenancyStudent")
   settleProfile       SettleProfile?
   checklistItems      ChecklistItem[]
+  serviceOffers       ServiceOffer[]
+  providerProfile     ProviderProfile?
 }
 
 // A marketplace item for sale (lists in lib/marketOptions.js)
@@ -148,11 +151,14 @@ model ChatTopic {
   market_item        ListingItem?    @relation(fields: [market_item_id], references: [id], onDelete: Cascade)
   housing_listing_id Int?
   housing_listing    HousingListing? @relation(fields: [housing_listing_id], references: [id], onDelete: Cascade)
-  started_by         Int             // who wrote from the item / listing
+  service_offer_id   Int?
+  service_offer      ServiceOffer?   @relation(fields: [service_offer_id], references: [id], onDelete: Cascade)
+  started_by         Int             // who wrote from the item / listing / service
   created_at         DateTime        @default(now())
 
   @@unique([chat_id, market_item_id])
   @@unique([chat_id, housing_listing_id])
+  @@unique([chat_id, service_offer_id])
   @@index([chat_id])
 }
 
@@ -464,4 +470,55 @@ model CostItem {
   updated_at   DateTime @default(now()) @updatedAt
 
   @@unique([city, category, option])
+}
+
+// A service a student offers to other students (Settle In → Services):
+// translation, tutoring, help with paperwork, moving… New offers wait for an
+// admin. A certified translation only goes live with the court_interpreter
+// badge, given after checking the Ministry of Justice register.
+model ServiceOffer {
+  id          Int       @id @default(autoincrement())
+  owner_id    Int
+  owner       User      @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  category    String    @db.VarChar(30)  // certified_translation | translation | tutoring | paperwork | moving | repairs | creative | other
+  title       String    @db.VarChar(120)
+  description String
+  languages   String[]  @default([])     // language codes, as on the rental profile
+  price_type  String    @default("ask") @db.VarChar(10) // fixed | hourly | per_page | free | ask
+  price       Decimal?  @db.Decimal(10, 2)
+  city        String?   @db.VarChar(100)
+  online      Boolean   @default(false)
+  status      String    @default("pending_review") @db.VarChar(20) // pending_review | active | paused | rejected
+  badge       String?   @db.VarChar(30) // court_interpreter
+  reviewed_at DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @default(now()) @updatedAt
+
+  chatTopics ChatTopic[]
+
+  @@index([status, category])
+  @@index([owner_id])
+}
+
+// How someone presents themselves as a service provider (Services). Members
+// (non-students) need it approved before their services can go live: you
+// check who they are (and the business register for businesses). Students may
+// have one too, just for the headline and the "about" text; theirs needs no approval.
+model ProviderProfile {
+  user_id             Int       @id
+  user                User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  display_name        String?   @db.VarChar(120) // business or professional name; empty = the person's name
+  headline            String?   @db.VarChar(160) // one line under the name
+  about               String?
+  provider_type       String    @default("individual") @db.VarChar(20) // individual | sole_trader | company
+  registration_number String?   @db.VarChar(30)  // matična or davčna številka, for businesses
+  website             String?   @db.VarChar(300)
+  city                String?   @db.VarChar(100)
+  languages           String[]  @default([])
+  status              String    @default("pending") @db.VarChar(20) // pending | approved | rejected
+  reviewed_at         DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @default(now()) @updatedAt
+
+  @@index([status])
 }

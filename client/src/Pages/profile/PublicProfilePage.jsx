@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import AppNav from '../../components/AppNav.jsx';
 import Avatar from '../../components/Avatar.jsx';
 import HousingCard from '../../components/HousingCard.jsx';
+import { ServiceCard } from '../services/ServiceBits.jsx';
 import ReviewList from '../../components/ReviewList.jsx';
 import { RatingSummary } from '../../components/Stars.jsx';
 import { apiRequest } from '../../lib/api';
@@ -28,6 +29,7 @@ const PublicProfilePage = () => {
     const { user: me } = useCurrentUser();
     const [person, setPerson] = useState(null);
     const [reviews, setReviews] = useState([]);
+    const [provider, setProvider] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
@@ -37,12 +39,15 @@ const PublicProfilePage = () => {
         Promise.all([
             apiRequest(`/api/users/${id}/public`),
             apiRequest(`/api/rr/users/${id}/reviews`),
-        ]).then(([profile, list]) => {
+            // Their services, if they offer any (404 = they don't)
+            apiRequest(`/api/services/providers/${id}`),
+        ]).then(([profile, list, services]) => {
             if (cancelled) return;
             setLoading(false);
             if (!profile.ok) { setError(profile.status === 404 ? t('This person doesn’t exist.') : profile.data.error); return; }
             setPerson(profile.data);
             setReviews(list.ok ? list.data.reviews : []);
+            setProvider(services.ok ? services.data.provider : null);
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,8 +73,9 @@ const PublicProfilePage = () => {
 
     const sp = person.student_profile;
     const isStudent = person.role === 'student';
-    const roleTag = person.role === 'landlord'
-        ? (person.verified_landlord ? <span className="hs-tag hs-tag--good">{t('Verified landlord')}</span> : <span className="hs-tag">{t('Landlord')}</span>)
+    const member = person.role === 'landlord' || person.role === 'member';
+    const roleTag = member
+        ? (person.verified_landlord ? <span className="hs-tag hs-tag--good">{t('Verified landlord')}</span> : <span className="hs-tag">{provider ? t('Professional') : t('Sidro member')}</span>)
         : person.role === 'admin' ? <span className="hs-tag">{t('Anchor team')}</span> : <span className="hs-tag">{t('Student')}</span>;
 
     return (
@@ -165,6 +171,18 @@ const PublicProfilePage = () => {
                     <ReviewList reviews={reviews} myId={me?.id} onDelete={handleDelete}
                         emptyText={t('{name} has no reviews yet.', { name: person.fullname.split(' ')[0] })} />
                 </section>
+
+                {provider?.services?.length > 0 && (
+                    <section className="sp-section">
+                        <div className="sp-section-head">
+                            <h2>{person.is_me ? t('Your services') : t('Services by {name}', { name: person.fullname.split(' ')[0] })}</h2>
+                            <Link to={`/services/providers/${person.id}`} className="hs-link">{t('Provider page')}</Link>
+                        </div>
+                        <ul className="sv-grid">
+                            {provider.services.map(s => <li key={s.id}><ServiceCard s={s} showProvider={false} /></li>)}
+                        </ul>
+                    </section>
+                )}
 
                 {person.housing_listings?.length > 0 && (
                     <section className="sp-section">

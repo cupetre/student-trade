@@ -17,6 +17,7 @@ const {
     LISTING_TYPES, STUDENT_LISTING_TYPES, PROPERTY_TYPES, FURNISHING, STATUSES, OWNER_STATUS_CHANGES, MAX_HOUSING_PHOTOS,
 } = require('../lib/housingOptions');
 const { toId } = require('../lib/parse');
+const { isMember } = require('../lib/accounts');
 const { toHousingDto, toGuestHousingDto, toReviewDto } = require('../lib/dto');
 const { findUserWithProfile } = require('../models/profileModels.js');
 const { openChat, addChatTopic } = require('../models/messageModels.js');
@@ -54,16 +55,19 @@ function postingProblem(user, listingType) {
     if (!user) return { status: 401, error: 'Please log in again' };
     if (user.role === 'admin') return null;
 
-    if (user.role === 'landlord') {
+    if (isMember(user)) {
+        if (!user.landlord_status) {
+            return { status: 403, error: 'Turn on “Rent out places” in My profile first.' };
+        }
         if (user.landlord_status !== 'approved') {
-            return { status: 403, error: 'Your landlord account is waiting for approval. You can post listings once it is approved.' };
+            return { status: 403, error: 'Your account is waiting for approval to rent out places. You can post listings once it is approved.' };
         }
         if (listingType !== 'rental') return { status: 400, error: 'Landlord accounts post rental listings.' };
         return null;
     }
 
     if (!STUDENT_LISTING_TYPES.includes(listingType)) {
-        return { status: 403, error: 'Students can post sublets and roommate searches. Landlords and agencies need a landlord account.' };
+        return { status: 403, error: 'Students can post sublets and roommate searches. Landlords and agencies need a non-student account.' };
     }
     return null;
 }

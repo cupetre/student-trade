@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import SettleLayout from './SettleLayout.jsx';
 import { PHASES, TOPICS, formatDay, todayIso } from './settleShared';
+import { SERVICE_CATEGORIES, SERVICE_STATUS, servicePrice } from './serviceOptions';
 import { apiRequest } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 import { useCurrentUser } from '../../lib/useCurrentUser';
@@ -224,19 +225,68 @@ function CostEditor({ item, onDone }) {
     );
 }
 
+const REGISTER_URL = 'https://www.gov.si/podrocja/pravna-drzava-in-pravosodje/pravosodni-sistem/imenik-sodnih-tolmacev/';
+const en = Object.assign((s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (_, k) => vars[k]) : s), { lang: 'en' });
+
+// One service waiting for a decision (or already decided). A certified
+// translation needs the "checked in the register" tick before approving.
+function ServiceReviewRow({ s, onDone }) {
+    const [checked, setChecked] = useState(s.badge === 'court_interpreter');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const certified = s.category === 'certified_translation';
+
+    const decide = async (status) => {
+        setBusy(true);
+        setError('');
+        const body = { status, ...(certified ? { badge: checked ? 'court_interpreter' : null } : {}) };
+        const { ok, data } = await apiRequest(`/api/services/admin/services/${s.id}`, { method: 'PATCH', body });
+        setBusy(false);
+        if (!ok) { setError(data.error); return; }
+        onDone(status === 'active' ? `Approved “${s.title}”.` : status === 'rejected' ? `Rejected “${s.title}”.` : 'Saved.');
+    };
+
+    return (
+        <li className="si-card si-review">
+            <div className="si-review-main">
+                <span className="si-guide-card-meta">{SERVICE_CATEGORIES[s.category]} · {s.languages.join(', ')}</span>
+                <Link to={`/services/${s.id}`} className="si-step-title">{s.title}</Link>
+                <span className="si-muted">{s.provider?.fullname} · {s.provider_email} · {servicePrice(s, en)}{s.city ? ` · ${s.city}` : ''}{s.online ? ' · Online' : ''}</span>
+                <p className="si-review-desc">{s.description}</p>
+                {certified && (
+                    <label className="si-check">
+                        <input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />
+                        <span>I found this person in the <a href={REGISTER_URL} target="_blank" rel="noopener noreferrer">register of court interpreters</a> for these languages</span>
+                    </label>
+                )}
+                {error && <p className="si-error" role="alert">{error}</p>}
+            </div>
+            <div className="si-review-side">
+                <span className={`si-status si-status--${s.status}`}>{SERVICE_STATUS[s.status]}</span>
+                {s.status !== 'active' && <button type="button" className="si-btn si-btn--small" disabled={busy || (certified && !checked)} onClick={() => decide('active')}>Approve</button>}
+                {s.status === 'active' && certified && (s.badge === 'court_interpreter') !== checked && <button type="button" className="si-btn si-btn--small" disabled={busy} onClick={() => decide(checked ? 'active' : 'pending_review')}>Save badge</button>}
+                {s.status !== 'rejected' && <button type="button" className="si-linkbtn si-linkbtn--danger" disabled={busy} onClick={() => decide('rejected')}>Reject</button>}
+            </div>
+        </li>
+    );
+}
+
 const SettleAdminPage = () => {
     const { user, loading } = useCurrentUser();
     const [guides, setGuides] = useState(null);
     const [costs, setCosts] = useState(null);
+    const [services, setServices] = useState(null);
+    const [showDecided, setShowDecided] = useState(false);
     const [editing, setEditing] = useState(null);   // { kind: 'guide' | 'cost', item }
     const [flash, setFlash] = useState('');
     const [error, setError] = useState('');
 
     const load = useCallback(async () => {
-        const [g, c] = await Promise.all([apiRequest('/api/settle/admin/guides'), apiRequest('/api/settle/admin/costs')]);
+        const [g, c, s] = await Promise.all([apiRequest('/api/settle/admin/guides'), apiRequest('/api/settle/admin/costs'), apiRequest('/api/services/admin/services')]);
         if (!g.ok) setError(g.data.error);
         setGuides(g.ok ? g.data.guides : []);
         setCosts(c.ok ? c.data.items : []);
+        setServices(s.ok ? s.data.services : []);
     }, []);
 
     useEffect(() => { if (user?.role === 'admin') load(); }, [user, load]);
@@ -266,6 +316,21 @@ const SettleAdminPage = () => {
                 </div>
                 {flash && <p className="si-flash" role="status">{flash}</p>}
                 {error && <p className="si-error" role="alert">{error}</p>}
+
+                <section>
+                    <div className="si-editor-head">
+                        <h2>Services to review{services ? ` (${services.filter(s => s.status === 'pending_review').length})` : ''}</h2>
+                        <label className="si-check"><input type="checkbox" checked={showDecided} onChange={e => setShowDecided(e.target.checked)} /> Show approved and rejected too</label>
+                    </div>
+                    {services === null ? <p className="si-muted">Loading…</p> : (
+                        <ul className="si-review-list">
+                            {services.filter(s => showDecided || s.status === 'pending_review').map(s => (
+                                <ServiceReviewRow key={`${s.id}-${s.status}-${s.badge}`} s={s} onDone={(m) => { setFlash(m); load(); }} />
+                            ))}
+                            {!showDecided && !services.some(s => s.status === 'pending_review') && <li className="si-muted">Nothing waiting.</li>}
+                        </ul>
+                    )}
+                </section>
 
                 <section>
                     <h2>Guides</h2>

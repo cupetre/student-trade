@@ -8,6 +8,20 @@ import { isLoggedIn } from '../../lib/auth';
 import { rememberReturn } from '../../lib/returnTo';
 import { useT } from '../../lib/i18n';
 
+// Guides that point to a kind of service students offer on Sidro
+const RELATED_SERVICES = {
+    'document-translation': {
+        category: 'certified_translation',
+        title: 'Court interpreters on Sidro',
+        text: 'Students and graduates who are court interpreters, checked by us in the official register.',
+    },
+    'residence-permit': {
+        category: 'paperwork',
+        title: 'Someone to come with you',
+        text: 'Students who speak Slovene and will go with you to the upravna enota.',
+    },
+};
+
 const ASK_DATE_LABELS = {
     permit_date: 'When did you get your residence permit?',
     arrival_date: 'When did you arrive?',
@@ -211,6 +225,14 @@ const GuidePage = () => {
                             {text.where.address && <p>{text.where.address}</p>}
                             {text.where.hours && <p className="si-muted">{text.where.hours}</p>}
                             {text.where.map_url && <a href={text.where.map_url} target="_blank" rel="noopener noreferrer" className="si-link">{t('Open the map')}</a>}
+                        </div>
+                    )}
+
+                    {RELATED_SERVICES[g.slug] && (
+                        <div className="si-card si-box">
+                            <strong>{t(RELATED_SERVICES[g.slug].title)}</strong>
+                            <p>{t(RELATED_SERVICES[g.slug].text)}</p>
+                            <Link to={`/services?category=${RELATED_SERVICES[g.slug].category}`} className="si-btn si-btn--small">{t('See who offers it')}</Link>
                         </div>
                     )}
 

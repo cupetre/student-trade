@@ -25,6 +25,7 @@ const APP_TITLES = [
     ['/marketplace', 'Marketplace'],
     ['/housing', 'Housing'],
     ['/settle-in/guides', 'Guides'],
+    ['/settle-in/services', 'Services'],
     ['/settle-in/cost', 'Cost of living'],
     ['/settle-in/admin', 'Editor'],
     ['/settle-in', 'Settle In'],

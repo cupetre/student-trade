@@ -1,11 +1,10 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { isLoggedIn } from '../lib/auth';
-import { useCurrentUser, isLandlord } from '../lib/useCurrentUser';
+import { useCurrentUser, isMember, hostsPlaces, homeFor } from '../lib/useCurrentUser';
 
-// Where each kind of account starts after logging in
+// Where students start after logging in. Members start at homeFor(user).
 export const STUDENT_HOME = '/marketplace';
-export const LANDLORD_HOME = '/housing/mine';
 
 // Pages that need an account. Logged-out visitors are sent to the login page.
 export function RequireAuth({ children }) {
@@ -16,12 +15,20 @@ export function RequireAuth({ children }) {
     return children;
 }
 
-// Student areas (marketplace, Settle In, saved places, stays).
-// Landlord accounts only use housing, so they go to their listings instead.
+// Student areas (marketplace, Settle In, saved places, stays). Member accounts
+// (everyone who isn't a student) go to their own start page instead.
 export function StudentOnly({ children }) {
     const { user, loading } = useCurrentUser();
     if (loading) return null;
-    if (isLandlord(user)) return <Navigate to={LANDLORD_HOME} replace />;
+    if (isMember(user)) return <Navigate to={homeFor(user)} replace />;
+    return children;
+}
+
+// Housing for members: only those who turned on "rent out places"
+export function HostsOrStudents({ children }) {
+    const { user, loading } = useCurrentUser();
+    if (loading) return null;
+    if (isMember(user) && !hostsPlaces(user)) return <Navigate to={homeFor(user)} replace />;
     return children;
 }
 
@@ -33,8 +40,10 @@ export function PublicOnly({ children }) {
     return children;
 }
 
-// "/" is the landing page for visitors. Logged-in users go to the marketplace
-// (and StudentOnly sends landlords on to their housing listings).
+// "/" is the landing page for visitors. Logged-in users go to their start page.
 export function HomeSwitch({ landing }) {
-    return isLoggedIn() ? <Navigate to={STUDENT_HOME} replace /> : landing;
+    const { user, loading } = useCurrentUser();
+    if (!isLoggedIn()) return landing;
+    if (loading) return null;
+    return <Navigate to={homeFor(user)} replace />;
 }

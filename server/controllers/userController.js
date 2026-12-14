@@ -5,6 +5,7 @@ const {
     registerUserData,
     loginUserData,
     viewInformation,
+    turnOnUses,
     setVerificationToken,
     findUserByVerificationTokenHash,
     markEmailVerified,
@@ -24,6 +25,7 @@ const {
     RESEND_COOLDOWN_SECONDS,
 } = require('../lib/verification');
 const { normalizeEmail, isAllowedEmailDomain } = require('../lib/emailDomain');
+const { isMember, readUses } = require('../lib/accounts');
 
 // index.js refuses to start without JWT_SECRET, so it's always set here
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -57,10 +59,11 @@ async function editProfile(req, res) {
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Students and landlords sign up the same way, with two differences:
-// students need a university email; landlords can use any email, may add a
-// phone number, and are approved by hand before they can post listings.
-async function register(req, res, role) {
+// Students and members (everyone else) sign up the same way, with two differences:
+// students need a university email; members can use any email, may add a phone
+// number, and say what they'll use Sidro for (rent out places, offer services).
+// Each of those is approved by hand before it goes live (lib/accounts.js).
+async function register(req, res, role, defaultUses = []) {
     const fullname = typeof req.body.fullname === 'string' ? req.body.fullname.trim() : '';
     const { password } = req.body;
     const email = normalizeEmail(req.body.email);
@@ -84,17 +87,19 @@ async function register(req, res, role) {
         req.log.warn({ email }, 'registration rejected: email domain not allowed');
         return res.status(400).json({ error: 'Please register with your university email address', field: 'email' });
     }
-    if (role === 'landlord' && !EMAIL_FORMAT.test(email)) {
+    if (role === 'member' && !EMAIL_FORMAT.test(email)) {
         return res.status(400).json({ error: 'Please enter a valid email address', field: 'email' });
+    }
+    const uses = role === 'member' ? (readUses(req.body.uses).length ? readUses(req.body.uses) : defaultUses) : [];
+    if (role === 'member' && !uses.length) {
+        return res.status(400).json({ error: 'Choose what you’d like to use Sidro for.', field: 'uses' });
     }
 
     const { token, tokenHash, expiresAt, sentAt } = createVerificationToken();
 
-    // In development landlords are approved straight away (HOUSING_AUTO_APPROVE=true);
-    // in production they wait until you approve them.
-    const landlordStatus = role === 'landlord'
-        ? (process.env.HOUSING_AUTO_APPROVE === 'true' ? 'approved' : 'pending')
-        : null;
+    // In development people renting out places are approved straight away
+    // (HOUSING_AUTO_APPROVE=true); in production they wait until you approve them.
+    const landlordStatus = uses.includes('housing') ? newHostStatus() : null;
 
     try {
         await registerUserData({
@@ -106,9 +111,10 @@ async function register(req, res, role) {
             verificationSentAt: sentAt,
             role,
             landlordStatus,
-            phone: role === 'landlord' ? phone : null,
+            phone: role === 'member' ? phone : null,
+            providerProfile: uses.includes('services'),
         });
-        req.log.info({ email, role }, 'user registered (unverified)');
+        req.log.info({ email, role, uses }, 'user registered (unverified)');
     } catch (err) {
         // P2002 = Prisma's "unique constraint failed" (email is @unique in the schema)
         if (err.code === 'P2002') {
@@ -140,8 +146,43 @@ function registerUser(req, res) {
     return register(req, res, 'student');
 }
 
-function registerLandlord(req, res) {
-    return register(req, res, 'landlord');
+// Everyone who isn't a student. The old address (/register-landlord) still
+// works and means "rent out places" when nothing else is chosen.
+function registerMember(req, res) {
+    return register(req, res, 'member', ['housing']);
+}
+
+function newHostStatus() {
+    return process.env.HOUSING_AUTO_APPROVE === 'true' ? 'approved' : 'pending';
+}
+
+// PUT /api/users/me/uses { housing: true, services: true }: a member turns on
+// renting out places or offering services. Turning something off isn't offered
+// yet (their listings and services would need somewhere to go).
+async function turnOnMyUses(req, res) {
+    const housing = req.body?.housing === true;
+    const services = req.body?.services === true;
+    if (!housing && !services) return res.status(400).json({ error: 'Choose what to turn on.' });
+    try {
+        const me = await viewInformation(req.user.id);
+        if (!me) return res.status(404).json({ error: 'Account not found' });
+        if (!isMember(me)) {
+            return res.status(400).json({ error: 'Student accounts already have everything for students. Services can be offered straight from Services.' });
+        }
+        await turnOnUses(req.user.id, { housing, services, landlordStatus: newHostStatus() });
+        req.log.info({ userId: req.user.id, housing, services }, 'member turned on uses');
+        res.json(profileResponse(await viewInformation(req.user.id)));
+    } catch (err) {
+        req.log.error({ err }, 'failed to turn on uses');
+        res.status(500).json({ error: 'Could not save that. Please try again.' });
+    }
+}
+
+// The logged-in account as the app reads it: the provider profile's status is flattened
+function profileResponse(info) {
+    if (!info) return info;
+    const { providerProfile, ...rest } = info;
+    return { ...rest, provider_status: providerProfile ? providerProfile.status : null };
 }
 
 // Same response for "no such account" and "wrong password", so the login form
@@ -274,7 +315,7 @@ async function viewProfile(req, res) {
 
     try {
         const info = await viewInformation(owner_id);
-        res.json(info);
+        res.json(profileResponse(info));
     } catch (err) {
         req.log.error({ err, userId: owner_id }, 'failed to fetch profile info');
         res.status(500).json({ error: 'failed to fetch info' });
@@ -416,7 +457,9 @@ module.exports = {
     resetPassword,
     editProfile,
     registerUser,
-    registerLandlord,
+    registerMember,
+    registerLandlord: registerMember, // older name, same thing
+    turnOnMyUses,
     loginUser,
     viewProfile,
     verifyEmail,

@@ -10,6 +10,7 @@ import '../SettleInPage.css';
 const TABS = [
     { to: '/settle-in', label: 'Start', end: true },
     { to: '/settle-in/guides', label: 'Guides' },
+    { to: '/services', label: 'Services' },
     { to: '/settle-in/cost', label: 'Cost of living' },
     { label: 'Deals' },
     { label: 'Community' },

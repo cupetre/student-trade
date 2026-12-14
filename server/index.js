@@ -20,6 +20,7 @@ const messageRoutes = require('./routes/messageRoutes.js');
 const publicRoutes = require('./routes/publicRoutes.js');
 const housingRoutes = require('./routes/housingRoutes.js');
 const settleRoutes = require('./routes/settleRoutes.js');
+const serviceRoutes = require('./routes/serviceRoutes.js');
 
 const socketLog = logger.createLogger('socket');
 
@@ -117,6 +118,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/housing', housingRoutes);
 app.use('/api/settle', settleRoutes);
+app.use('/api/services', serviceRoutes);
 app.use('/uploads', express.static('uploads'));
 
 // Health check for monitoring/uptime tools: is the API up and can it reach the database?

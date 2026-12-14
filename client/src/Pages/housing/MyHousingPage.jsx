@@ -6,7 +6,7 @@ import HousingLinks from './HousingLinks.jsx';
 import TenantsPanel from './TenantsPanel.jsx';
 import { apiRequest } from '../../lib/api';
 import { resolveMediaUrl } from '../../lib/media';
-import { useCurrentUser } from '../../lib/useCurrentUser';
+import { useCurrentUser, isMember } from '../../lib/useCurrentUser';
 import { useT } from '../../lib/i18n';
 import {
     LISTING_TYPES, STATUSES, OWNER_STATUS_CHANGES, STATUS_ACTIONS, formatEuro, formatDate, spotsText,
@@ -65,7 +65,7 @@ const MyHousingPage = () => {
         setFlash(t('“{title}” was deleted.', { title: listing.title }));
     };
 
-    const landlordPending = user?.role === 'landlord' && user.landlord_status !== 'approved';
+    const landlordPending = isMember(user) && user.landlord_status !== 'approved';
 
     return (
         <div className="hs-shell">
@@ -90,7 +90,7 @@ const MyHousingPage = () => {
                     <div className="hs-empty">
                         <h2>{t('You haven’t posted anything yet')}</h2>
                         <p>
-                            {user?.role === 'landlord'
+                            {isMember(user)
                                 ? t('Post your first room or flat. It takes about five minutes.')
                                 : t('Moving out, or looking for a flatmate? Post it and students will message you.')}
                         </p>

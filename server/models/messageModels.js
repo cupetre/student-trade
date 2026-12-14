@@ -46,6 +46,9 @@ async function chatHistory({ user1_id }) {
                             photos: { orderBy: { position: 'asc' }, take: 1, select: { url: true } },
                         },
                     },
+                    service_offer: {
+                        select: { id: true, title: true, price: true, price_type: true, city: true, online: true, status: true, owner_id: true, category: true },
+                    },
                 },
             },
         },
@@ -53,13 +56,15 @@ async function chatHistory({ user1_id }) {
     });
 };
 
-// Remembers that this chat is about an item / listing (once per chat and thing)
-async function addChatTopic({ chat_id, market_item_id = null, housing_listing_id = null, started_by }) {
-    const where = market_item_id ? { chat_id, market_item_id } : { chat_id, housing_listing_id };
+// Remembers that this chat is about an item / listing / service (once per chat and thing)
+async function addChatTopic({ chat_id, market_item_id = null, housing_listing_id = null, service_offer_id = null, started_by }) {
+    const where = market_item_id ? { chat_id, market_item_id }
+        : service_offer_id ? { chat_id, service_offer_id }
+        : { chat_id, housing_listing_id };
     const existing = await prisma.chatTopic.findFirst({ where, select: { id: true } });
     if (existing) return existing;
     try {
-        return await prisma.chatTopic.create({ data: { chat_id, market_item_id, housing_listing_id, started_by } });
+        return await prisma.chatTopic.create({ data: { chat_id, market_item_id, housing_listing_id, service_offer_id, started_by } });
     } catch (err) {
         if (err.code === 'P2002') return null; // added at the same moment by another request
         throw err;

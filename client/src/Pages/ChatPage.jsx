@@ -7,12 +7,13 @@ import { apiRequest } from '../lib/api';
 import { getSocket } from '../lib/socket';
 import { setUnreadCount } from '../lib/unread';
 import { resolveMediaUrl } from '../lib/media';
-import { useCurrentUser, isLandlord } from '../lib/useCurrentUser';
+import { useCurrentUser, isMember, hostsPlaces } from '../lib/useCurrentUser';
 import { REQUIRED_LABELS } from '../lib/profileOptions';
 import { formatEuro } from '../lib/housingOptions';
 import { useT, localeFor } from '../lib/i18n';
 import './housing/Housing.css';
 import './ChatPage.css';
+import { servicePrice } from './settle/serviceOptions';
 
 const MAX_LENGTH = 2000;
 
@@ -144,6 +145,13 @@ const ReviewDialog = ({ person, onClose, onDone }) => {
 
 // Messages (/chatpage, ?chatId=12 opens one conversation). Conversation list on
 // the left, the open conversation on the right; on phones one at a time.
+
+// Where a chat's "about" card leads
+function topicHref(topic) {
+    if (topic.kind === 'market') return `/marketplace/${topic.id}`;
+    if (topic.kind === 'service') return `/services/${topic.id}`;
+    return `/housing/${topic.id}`;
+}
 const ChatPage = () => {
     const t = useT();
     const { user } = useCurrentUser();
@@ -198,7 +206,8 @@ const ChatPage = () => {
     }, []);
     useEffect(() => { loadChats(); }, [listVersion, loadChats]);
 
-    const landlord = isLandlord(user);
+    // Member accounts (not students) don't like places and have no Liked column
+    const landlord = isMember(user);
 
     // Places the student liked, so they can message the owner from here (landlords don't like places)
     useEffect(() => {
@@ -390,14 +399,17 @@ const ChatPage = () => {
                         <h1>{t('No messages yet')}</h1>
                         <p>
                             {landlord
-                                ? t('When a student messages you about one of your places, the conversation shows up here.')
+                                ? t('When a student messages you about one of your places or services, the conversation shows up here.')
                                 : t('Message a seller about an item or a landlord about a place, and the conversation shows up here.')}
                         </p>
                         <div className="ch-none-actions">
                             {!landlord && <Link to="/marketplace" className="hs-btn">{t('Browse the marketplace')}</Link>}
-                            <Link to={landlord ? '/housing/mine' : '/housing'} className={`hs-btn ${landlord ? '' : 'hs-btn--ghost'}`}>
-                                {landlord ? t('My listings') : t('Find a place')}
-                            </Link>
+                            {(!landlord || hostsPlaces(user)) && (
+                                <Link to={landlord ? '/housing/mine' : '/housing'} className={`hs-btn ${landlord ? '' : 'hs-btn--ghost'}`}>
+                                    {landlord ? t('My listings') : t('Find a place')}
+                                </Link>
+                            )}
+                            {landlord && <Link to="/services/mine" className="hs-btn hs-btn--ghost">{t('My services')}</Link>}
                         </div>
                     </div>
                 </main>
@@ -495,10 +507,11 @@ const ChatPage = () => {
     const topicCards = topics.length > 0 && (
         <ul className="ch-topics">
             {topics.map(topic => {
-                const href = topic.kind === 'market' ? `/marketplace/${topic.id}` : `/housing/${topic.id}`;
+                const href = topicHref(topic);
                 const photo = resolveMediaUrl(topic.photo);
                 const price = topic.kind === 'market'
                     ? (Number(topic.price) === 0 ? t('Free') : formatEuro(topic.price))
+                    : topic.kind === 'service' ? servicePrice(topic, t)
                     : `${formatEuro(topic.price)}${t(' / month')}`;
                 return (
                     <li key={`${topic.kind}-${topic.id}`}>
@@ -506,7 +519,7 @@ const ChatPage = () => {
                             <span className="ch-topic-photo">{photo ? <img src={photo} alt="" loading="lazy" /> : <span />}</span>
                             <span className="ch-topic-text">
                                 <span className="ch-topic-kind">
-                                    {topic.kind === 'market' ? t('Marketplace') : t('Housing')}
+                                    {topic.kind === 'market' ? t('Marketplace') : topic.kind === 'service' ? t('Service') : t('Housing')}
                                     {topic.owner_id === myId ? ` · ${t('yours')}` : ''}
                                 </span>
                                 <span className="ch-topic-title">{topic.title}</span>
@@ -631,7 +644,7 @@ const ChatPage = () => {
                                 {!wide && topics.length > 0 && (
                                     <div className="ch-about-bar">
                                         <span>{t('About')}</span>
-                                        <Link to={topics[0].kind === 'market' ? `/marketplace/${topics[0].id}` : `/housing/${topics[0].id}`}>{topics[0].title}</Link>
+                                        <Link to={topicHref(topics[0])}>{topics[0].title}</Link>
                                         {topics.length > 1 && <small>{t('+{n} more', { n: topics.length - 1 })}</small>}
                                     </div>
                                 )}

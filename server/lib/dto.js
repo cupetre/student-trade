@@ -3,6 +3,8 @@
 // the pages were written against the old flat SQL field names, so we map here
 // in one place instead of in every controller.
 
+const { approvedHost } = require('./accounts');
+
 // Marketplace item. Like housing, the exact pick-up pin (exact_location) only
 // goes back to the seller; everyone else gets `location`, the point 80-200 m off.
 // (options is an object so that list.map(toListingDto) can't pass the index as a viewer)
@@ -83,7 +85,7 @@ function toGuestHousingDto(listing) {
             : null,
         // only whether the owner is checked, not who they are
         owner: owner ? {
-            verified_landlord: owner.role === 'landlord' && owner.landlord_status === 'approved',
+            verified_landlord: approvedHost(owner),
             is_student: owner.role === 'student',
         } : null,
         is_saved: false,
@@ -142,7 +144,16 @@ function toChatTopicDto(topic) {
             owner_id: listing.owner_id, since: topic.created_at,
         };
     }
-    return null; // the item or listing is gone
+    if (topic.service_offer) {
+        const offer = topic.service_offer;
+        return {
+            kind: 'service', id: offer.id, title: offer.title, price: numberOrNull(offer.price),
+            price_type: offer.price_type, category: offer.category, photo: null,
+            city: offer.city || (offer.online ? 'Online' : null), status: offer.status,
+            owner_id: offer.owner_id, since: topic.created_at,
+        };
+    }
+    return null; // the item, listing or service is gone
 }
 
 function numberOrNull(value) {
@@ -178,7 +189,7 @@ function toHousingDto(listing, options) {
             id: owner.id,
             fullname: owner.fullname,
             profile_picture: owner.profile_picture,
-            verified_landlord: owner.role === 'landlord' && owner.landlord_status === 'approved',
+            verified_landlord: approvedHost(owner),
             is_student: owner.role === 'student',
         } : null,
         is_saved: Array.isArray(savedBy) && savedBy.length > 0,
@@ -192,7 +203,7 @@ function personDto(user) {
         fullname: user.fullname,
         profile_picture: user.profile_picture,
         role: user.role,
-        verified_landlord: user.role === 'landlord' && user.landlord_status === 'approved',
+        verified_landlord: approvedHost(user),
     };
 }
 

@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticationToken } = require('../configs/authConfig');
 const {
-    editProfile, registerUser, registerLandlord, loginUser, viewProfile, verifyEmail, resendVerification,
+    editProfile, registerUser, registerMember, turnOnMyUses, loginUser, viewProfile, verifyEmail, resendVerification,
     requestPasswordReset, resetPassword, changePassword, deleteAccount,
 } = require('../controllers/userController');
 const { upload1 } = require('../configs/multerConfig');
@@ -46,7 +46,8 @@ const accountLimiter = createRateLimiter({
 });
 
 router.post('/register', registerLimiter, registerUser);
-router.post('/register-landlord', registerLimiter, registerLandlord);
+router.post('/register-member', registerLimiter, registerMember);
+router.post('/register-landlord', registerLimiter, registerMember); // older address, same thing
 router.post('/login', loginLimiter, loginUser);
 router.post('/verify-email', verifyLimiter, verifyEmail);
 router.post('/resend-verification', resendLimiter, resendVerification);
@@ -55,6 +56,7 @@ router.post('/reset-password', verifyLimiter, resetPassword);
 router.put('/edit_profile', authenticationToken, upload1.single('profilePicture'), editProfile);
 router.get('/fetch_profile', authenticationToken, viewProfile);
 router.put('/me/password', authenticationToken, accountLimiter, changePassword);
+router.put('/me/uses', authenticationToken, accountLimiter, turnOnMyUses);
 router.delete('/me', authenticationToken, accountLimiter, deleteAccount);
 router.get('/me/student-profile', authenticationToken, getMyStudentProfile);
 router.put('/me/student-profile', authenticationToken, updateMyStudentProfile);

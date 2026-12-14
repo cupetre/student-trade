@@ -1,0 +1,736 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Anchor Data Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference sheet. Diagram first, then one block per area with a table per model. Nordic Stone palette from the app. */
+:root {
+  --bg: #FAF7F0;
+  --surface: #FFFFFF;
+  --ink: #1B2A41;
+  --muted: #5D6470;
+  --line: #DDD4C5;
+  --line-soft: #EEE8DD;
+  --blue: #3C6E91;
+  --blue-soft: #D5E3EC;
+  --blue-text: #2F5875;
+  --rasp: #C2305A;
+  --rasp-soft: #F6E3E9;
+  --stone-soft: #EEE8DD;
+  --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121A26; --surface: #1A2433; --ink: #E9EEF4; --muted: #A3ADBA; --line: #2E3B4E; --line-soft: #243042;
+    --blue: #7FAED0; --blue-soft: #22384D; --blue-text: #A9CBE3; --rasp: #F06A8E; --rasp-soft: #3A1E2A; --stone-soft: #2A2F36;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121A26; --surface: #1A2433; --ink: #E9EEF4; --muted: #A3ADBA; --line: #2E3B4E; --line-soft: #243042;
+  --blue: #7FAED0; --blue-soft: #22384D; --blue-text: #A9CBE3; --rasp: #F06A8E; --rasp-soft: #3A1E2A; --stone-soft: #2A2F36;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+  display: flex; flex-direction: column; gap: 40px;
+}
+a { color: var(--blue-text); }
+a:focus-visible { outline: 3px solid var(--rasp); outline-offset: 2px; border-radius: 2px; }
+code { font-family: var(--mono); font-size: 0.86em; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+
+/* header */
+.top { display: flex; flex-direction: column; gap: 12px; }
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(30px, 5vw, 46px); letter-spacing: -0.02em; line-height: 1.05; }
+.lede { margin: 0; max-width: 66ch; color: var(--muted); font-size: 16px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.stats b { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* diagram */
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+.diagram-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; padding: 16px 18px; border-bottom: 1px solid var(--line-soft); }
+.diagram-head h2 { font-family: var(--display); font-weight: 600; font-size: 20px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.legend code { color: var(--ink); }
+.scroll { overflow-x: auto; }
+.diagram .scroll { padding: 18px; }
+pre.mermaid { margin: 0; min-width: 980px; background: none; text-align: center; }
+
+/* area index */
+.index { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.index li { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line-soft); }
+.index a { font-weight: 700; text-decoration: none; color: var(--ink); }
+.index a:hover { color: var(--blue-text); text-decoration: underline; }
+.index span { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+
+/* areas and tables */
+.group { display: flex; flex-direction: column; gap: 18px; scroll-margin-top: 16px; }
+.group-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+.group-head h2 { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: -0.01em; }
+.group-head p { margin: 0; color: var(--muted); max-width: 70ch; }
+
+.table { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; scroll-margin-top: 16px; min-width: 0; }
+.table > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 18px 0; }
+.table h3 code { font-size: 19px; font-weight: 600; color: var(--ink); }
+.count { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.purpose { margin: 4px 18px 10px; max-width: 75ch; }
+.links, .rules { list-style: none; margin: 0 18px 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.links span { display: inline-block; min-width: 108px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.links a { font-family: var(--mono); font-size: 13px; }
+.rules li { padding: 6px 10px; background: var(--stone-soft); border-radius: 3px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.table .scroll { border-top: 1px solid var(--line-soft); margin-top: 6px; }
+th { text-align: left; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 9px 12px; background: var(--bg); white-space: nowrap; }
+td { padding: 8px 12px; border-top: 1px solid var(--line-soft); vertical-align: top; }
+th:first-child, td:first-child { padding-left: 18px; }
+td.c-name { white-space: nowrap; }
+td.c-name code { font-weight: 600; }
+td.c-type code { color: var(--blue-text); white-space: nowrap; }
+td.c-null { color: var(--muted); font-size: 12.5px; }
+td.c-def code { color: var(--muted); white-space: nowrap; }
+td.c-note { color: var(--muted); min-width: 220px; }
+.k { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 3px; font-family: var(--mono); font-size: 10.5px; font-weight: 600; text-decoration: none; vertical-align: 1px; }
+.k-pk { background: var(--ink); color: var(--bg); }
+.k-fk { background: var(--blue-soft); color: var(--blue-text); }
+a.k-fk:hover { text-decoration: underline; }
+.k-uk { background: var(--rasp-soft); color: var(--rasp); }
+
+.foot { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; max-width: 80ch; }
+.foot p { margin: 0 0 6px; }
+
+@media (max-width: 600px) {
+  .wrap { gap: 32px; padding-block: 24px 48px; }
+  .links span { display: block; min-width: 0; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+/* added 17 Nov: what changed, how the site uses the tables, deletes */
+.tag-new { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 3px; background: var(--rasp-soft); color: var(--rasp); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: 3px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+.panel > h2 { font-family: var(--display); font-weight: 600; font-size: 20px; padding: 16px 18px 0; }
+.panel > p.sub { margin: 4px 18px 0; color: var(--muted); max-width: 72ch; }
+.changes { list-style: none; margin: 0; padding: 12px 18px 16px; display: grid; gap: 8px; }
+.changes li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 14px; align-items: baseline; }
+.changes .what { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.changes a { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+.flows td { vertical-align: top; }
+.flows td.f-act { font-weight: 700; min-width: 170px; }
+.flows td.f-tab { white-space: nowrap; }
+.flows td.f-tab a { display: inline-block; margin: 0 6px 4px 0; font-family: var(--mono); font-size: 12.5px; }
+.flows td.f-res { min-width: 260px; }
+.cascade { list-style: none; margin: 0; padding: 12px 18px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.cascade li { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 3px; min-width: 0; }
+.cascade strong { font-family: var(--mono); font-size: 14px; }
+.cascade p { margin: 0; font-size: 13.5px; }
+.cascade .gone code, .cascade .kept code { font-size: 12.5px; }
+.cascade .gone::before { content: "Deleted too: "; font-weight: 700; color: var(--rasp); }
+.cascade .kept::before { content: "Kept, link emptied: "; font-weight: 700; color: var(--blue-text); }
+@media (max-width: 600px) { .changes li { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">Sidro / Anchor · Postgres via Prisma</span>
+    <h1>Data model</h1>
+    <p class="lede">Every table the app uses today, how they connect, what each column holds, and what the site does with them. Generated from <code>server/prisma/schema.prisma</code> on 17 November 2026.</p>
+    <ul class="stats">
+      <li><b>15</b> tables</li>
+      <li><b>166</b> columns</li>
+      <li><b>27</b> foreign keys</li>
+      <li>Table names are the model names, e.g. <code>"User"</code>, <code>"HousingListing"</code></li>
+    </ul>
+  </header>
+
+  <section class="panel" aria-labelledby="c-title">
+    <h2 id="c-title">What changed since 9 November</h2>
+    <p class="sub">All of it arrives with one <code>npx prisma db push</code>. Nothing existing is lost: old items keep their one photo, old messages count as read.</p>
+    <ul class="changes"><li><span class="what">New table</span><span><a href="#t-ItemPhoto">ItemPhoto</a>: up to 10 photos per marketplace item (before: one photo column).</span></li><li><span class="what">New table</span><span><a href="#t-SavedItem">SavedItem</a>: liked marketplace items, like SavedListing for housing.</span></li><li><span class="what">New table</span><span><a href="#t-ChatTopic">ChatTopic</a>: remembers which item or place a chat is about.</span></li><li><span class="what">New columns</span><span><a href="#t-ListingItem">ListingItem</a>: category, condition, contact_preference, city, pickup_area, the exact and public pick-up points, status, sold_at, updated_at.</span></li><li><span class="what">New column</span><span><a href="#t-Message">Message.read_at</a>: unread messages and the count on the Messages icon.</span></li><li><span class="what">New rule</span><span><a href="#t-Review">Review</a>: one review per person about another person.</span></li><li><span class="what">Changed</span><span><a href="#t-HousingPhoto">HousingPhoto</a>: up to 20 photos per listing (was 12).</span></li></ul>
+  </section>
+
+  <section class="diagram" aria-labelledby="d-title">
+    <div class="diagram-head">
+      <h2 id="d-title">How the tables connect</h2>
+      <ul class="legend">
+        <li><code>||--o{</code> one to many</li>
+        <li><code>||--o|</code> one to zero or one</li>
+        <li><code>|o--o{</code> optional link</li>
+        <li><code>PK</code> primary key · <code>FK</code> foreign key · <code>UK</code> unique</li>
+      </ul>
+    </div>
+    <div class="scroll">
+<pre class="mermaid">erDiagram
+  User ||--o| StudentProfile : "has rental profile"
+  User ||--o{ HousingListing : "owns"
+  HousingListing ||--o{ HousingPhoto : "has photos"
+  User ||--o{ SavedListing : "likes"
+  HousingListing ||--o{ SavedListing : "liked by"
+  HousingListing |o--o{ Tenancy : "stays at"
+  User ||--o{ Tenancy : "landlord / student"
+  User ||--o{ ListingItem : "sells"
+  ListingItem ||--o{ ItemPhoto : "has photos"
+  User ||--o{ SavedItem : "likes"
+  ListingItem ||--o{ SavedItem : "liked by"
+  User ||--o{ Report : "files / is reported"
+  ListingItem |o--o{ Report : "about"
+  User ||--o{ Chat : "user1 / user2"
+  Chat ||--o{ Message : "contains"
+  User ||--o{ Message : "sends / receives"
+  Chat ||--o{ ChatTopic : "is about"
+  ListingItem |o--o{ ChatTopic : "item"
+  HousingListing |o--o{ ChatTopic : "place"
+  User ||--o{ Review : "writes / receives"
+  Tenancy |o--o{ Review : "unlocks"
+  HousingListing |o--o{ Review : "tagged with"
+  User {
+    serial id PK
+    varchar email UK
+    varchar role
+    varchar landlord_status
+    boolean email_verified
+  }
+  ListingItem {
+    serial id PK
+    integer owner_id FK
+    varchar title
+    numeric price
+    varchar category
+    varchar status
+    double_precision public_latitude
+    double_precision public_longitude
+  }
+  ItemPhoto {
+    serial id PK
+    integer item_id FK
+    smallint position
+  }
+  SavedItem {
+    integer user_id PK,FK
+    integer item_id PK,FK
+  }
+  Chat {
+    serial id PK
+    integer user1_id FK
+    integer user2_id FK
+  }
+  ChatTopic {
+    serial id PK
+    integer chat_id FK
+    integer market_item_id FK
+    integer housing_listing_id FK
+  }
+  Message {
+    serial id PK
+    integer chat_id FK
+    integer sender_id FK
+    integer receiver_id FK
+    timestamp read_at
+  }
+  Report {
+    serial id PK
+    integer reporter_id FK
+    integer reported_id FK
+    integer item_id FK
+  }
+  Review {
+    serial id PK
+    integer reviewer_id FK
+    integer reviewee_id FK
+    smallint rating
+    varchar context
+    integer tenancy_id FK
+    integer housing_listing_id FK
+  }
+  InterestLead {
+    serial id PK
+    varchar type
+    varchar email
+    boolean contacted
+  }
+  HousingListing {
+    serial id PK
+    integer owner_id FK
+    varchar listing_type
+    numeric rent_per_person
+    varchar city
+    varchar status
+    double_precision public_latitude
+    double_precision public_longitude
+  }
+  HousingPhoto {
+    serial id PK
+    integer listing_id FK
+    smallint position
+  }
+  SavedListing {
+    integer user_id PK,FK
+    integer listing_id PK,FK
+  }
+  StudentProfile {
+    integer user_id PK,FK
+    varchar university
+    varchar home_country
+    integer budget_max
+    varchar stay_length
+  }
+  Tenancy {
+    serial id PK
+    integer listing_id FK
+    integer landlord_id FK
+    integer student_id FK
+    varchar status
+  }</pre>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="f-title">
+    <h2 id="f-title">How the site uses them</h2>
+    <p class="sub">What happens in the database when someone does something on the site.</p>
+    <div class="scroll"><table class="flows"><thead><tr><th>On the site</th><th>Tables</th><th>What the database does</th></tr></thead><tbody><tr><td class="f-act">Sign up and confirm the email</td><td class="f-tab"><a href="#t-User">User</a></td><td class="f-res">A User row with <code>email_verified</code> false and the hash of the emailed token. The link sets <code>email_verified</code> to true and clears the token.</td></tr><tr><td class="f-act">Fill in the rental profile</td><td class="f-tab"><a href="#t-StudentProfile">StudentProfile</a></td><td class="f-res">One StudentProfile row per student, keyed by <code>user_id</code>. Saving again updates the same row.</td></tr><tr><td class="f-act">Post a place</td><td class="f-tab"><a href="#t-HousingListing">HousingListing</a><a href="#t-HousingPhoto">HousingPhoto</a></td><td class="f-res">A HousingListing (status <code>pending_review</code>, or <code>active</code> when auto-approve is on) and one HousingPhoto row per photo.</td></tr><tr><td class="f-act">Sell an item</td><td class="f-tab"><a href="#t-ListingItem">ListingItem</a><a href="#t-ItemPhoto">ItemPhoto</a></td><td class="f-res">A ListingItem with status <code>available</code> and one ItemPhoto row per photo; the first photo is also copied into <code>ListingItem.photo</code>.</td></tr><tr><td class="f-act">Tap a heart</td><td class="f-tab"><a href="#t-SavedListing">SavedListing</a><a href="#t-SavedItem">SavedItem</a></td><td class="f-res">Adds a SavedListing (place) or SavedItem (item) row. Taking the heart off deletes it. The pair is the primary key, so a double tap can’t like twice.</td></tr><tr><td class="f-act">“Message the seller” or “I’m interested”</td><td class="f-tab"><a href="#t-Chat">Chat</a><a href="#t-ChatTopic">ChatTopic</a><a href="#t-Message">Message</a></td><td class="f-res">Finds the chat between the two people or makes one, adds a ChatTopic for the item or place (once), and saves the first Message with <code>read_at</code> empty.</td></tr><tr><td class="f-act">Open a chat</td><td class="f-tab"><a href="#t-Message">Message</a></td><td class="f-res">Every message sent to you in that chat gets <code>read_at</code> = now, so the unread count goes down.</td></tr><tr><td class="f-act">Mark an item as sold</td><td class="f-tab"><a href="#t-ListingItem">ListingItem</a></td><td class="f-res"><code>status</code> becomes <code>sold</code> and <code>sold_at</code> is set. Nothing is deleted.</td></tr><tr><td class="f-act">Add a tenant, tenant confirms</td><td class="f-tab"><a href="#t-Tenancy">Tenancy</a></td><td class="f-res">A Tenancy row with status <code>pending</code>; the student’s yes makes it <code>confirmed</code>. Only then can the two review each other.</td></tr><tr><td class="f-act">Leave a review</td><td class="f-tab"><a href="#t-Review">Review</a></td><td class="f-res">Saves a Review, or updates the one the reviewer already wrote about that person. Housing reviews also carry <code>tenancy_id</code>.</td></tr><tr><td class="f-act">Report an item</td><td class="f-tab"><a href="#t-Report">Report</a></td><td class="f-res">A Report row about the seller, with <code>item_id</code> pointing at the item.</td></tr><tr><td class="f-act">Browse without an account</td><td class="f-tab"><span class="c-null">none</span></td><td class="f-res">Reads only. The server builds a trimmed copy of each row (no names, descriptions, streets or exact points); no table changes.</td></tr><tr><td class="f-act">Delete my account</td><td class="f-tab"><a href="#t-User">User</a></td><td class="f-res">The User row is deleted and the database removes everything that belongs to it (next section). The server then deletes the account’s photos from S3.</td></tr><tr><td class="f-act">Landing page contact form</td><td class="f-tab"><a href="#t-InterestLead">InterestLead</a></td><td class="f-res">An InterestLead row. It isn’t tied to an account.</td></tr></tbody></table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="x-title">
+    <h2 id="x-title">When something is deleted</h2>
+    <p class="sub">The database follows the foreign keys by itself. Rows that belong to the deleted row go with it; rows that only mention it keep their place and the link is emptied.</p>
+    <ul class="cascade"><li><strong>User</strong><p class="gone"><code>Chat</code>, <code>HousingListing</code>, <code>ListingItem</code>, <code>Message</code>, <code>Report</code>, <code>Review</code>, <code>SavedItem</code>, <code>SavedListing</code>, <code>StudentProfile</code>, <code>Tenancy</code></p><p>Then, through those, everything under them: photos and likes of their places and items, the messages and topics of their chats, reviews tied to their stays. The server also removes their photos from S3.</p></li><li><strong>HousingListing</strong><p class="gone"><code>ChatTopic</code>, <code>HousingPhoto</code>, <code>SavedListing</code></p><p class="kept"><code>Review.housing_listing_id</code>, <code>Tenancy.listing_id</code></p><p>Stays and reviews keep the place’s title in their own <code>listing_title</code>, so the history still reads well.</p></li><li><strong>ListingItem</strong><p class="gone"><code>ChatTopic</code>, <code>ItemPhoto</code>, <code>SavedItem</code></p><p class="kept"><code>Report.item_id</code></p><p>The report stays, so a scam can still be followed up after the seller deletes the item.</p></li><li><strong>Chat</strong><p class="gone"><code>ChatTopic</code>, <code>Message</code></p><p>Happens only when one of the two people deletes their account.</p></li><li><strong>Tenancy</strong><p class="kept"><code>Review.tenancy_id</code></p></li></ul>
+  </section>
+
+  <nav aria-label="Areas">
+    <ul class="index"><li><a href="#g-accounts">Accounts</a><span>User, StudentProfile</span></li><li><a href="#g-housing">Housing</a><span>HousingListing, HousingPhoto, SavedListing, Tenancy</span></li><li><a href="#g-marketplace">Marketplace</a><span>ListingItem, ItemPhoto, SavedItem, Report</span></li><li><a href="#g-messaging">Messaging</a><span>Chat, ChatTopic, Message</span></li><li><a href="#g-trust">Reviews</a><span>Review</span></li><li><a href="#g-landing">Landing page</a><span>InterestLead</span></li></ul>
+  </nav>
+
+  <section class="group" id="g-accounts">
+  <div class="group-head"><h2>Accounts</h2><p>Who people are. Name, photo and bio live on User; the rental profile is a separate one-to-one table.</p></div>
+  <article class="table" id="t-User">
+  <header><h3><code>User</code></h3><span class="count">17 columns</span></header>
+  <p class="purpose">Every account: students, landlords and admins.</p>
+  <ul class="links"><li><span>Pointed to by</span> <a href="#t-Chat">Chat</a>.<code>user1_id</code>, <a href="#t-Chat">Chat</a>.<code>user2_id</code>, <a href="#t-HousingListing">HousingListing</a>.<code>owner_id</code>, <a href="#t-ListingItem">ListingItem</a>.<code>owner_id</code>, <a href="#t-Message">Message</a>.<code>receiver_id</code>, <a href="#t-Message">Message</a>.<code>sender_id</code>, <a href="#t-Report">Report</a>.<code>reported_id</code>, <a href="#t-Report">Report</a>.<code>reporter_id</code>, <a href="#t-Review">Review</a>.<code>reviewee_id</code>, <a href="#t-Review">Review</a>.<code>reviewer_id</code>, <a href="#t-SavedItem">SavedItem</a>.<code>user_id</code>, <a href="#t-SavedListing">SavedListing</a>.<code>user_id</code>, <a href="#t-StudentProfile">StudentProfile</a>.<code>user_id</code>, <a href="#t-Tenancy">Tenancy</a>.<code>landlord_id</code>, <a href="#t-Tenancy">Tenancy</a>.<code>student_id</code></li></ul>
+  <ul class="rules"><li>Deleting a user deletes everything that points to it (see “When something is deleted” above). Their uploaded photos are then removed from storage by the server.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>fullname</code></td><td class="c-type"><code>varchar(255)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>email</code><span class="k k-uk">unique</span></td><td class="c-type"><code>varchar(255)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>hashedpassword</code></td><td class="c-type"><code>varchar(255)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">never the password itself; changed in My profile → Account</td></tr>
+<tr><td class="c-name"><code>bio</code></td><td class="c-type"><code>text</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>profile_picture</code></td><td class="c-type"><code>varchar(500)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>role</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"><code>'student'</code></td><td class="c-note">student · landlord · admin</td></tr>
+<tr><td class="c-name"><code>landlord_status</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">landlords only: pending · approved · rejected</td></tr>
+<tr><td class="c-name"><code>phone</code></td><td class="c-type"><code>varchar(50)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">private, never shown on listings</td></tr>
+<tr><td class="c-name"><code>email_verified</code></td><td class="c-type"><code>boolean</code></td><td class="c-null"></td><td class="c-def"><code>false</code></td><td class="c-note">must be true to log in</td></tr>
+<tr><td class="c-name"><code>verification_token_hash</code><span class="k k-uk">unique</span></td><td class="c-type"><code>varchar(64)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">SHA-256 of the emailed token</td></tr>
+<tr><td class="c-name"><code>verification_expires_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>verification_sent_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>password_reset_token_hash</code><span class="k k-uk">unique</span></td><td class="c-type"><code>varchar(64)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">SHA-256 of the reset token, 1 hour, single use</td></tr>
+<tr><td class="c-name"><code>password_reset_expires_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>password_reset_sent_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-StudentProfile">
+  <header><h3><code>StudentProfile</code></h3><span class="count">22 columns</span></header>
+  <p class="purpose">A student’s rental profile: studies, where they’re from, what they’re looking for.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>user_id</code></li></ul>
+  <ul class="rules"><li>Primary key is user_id: at most one rental profile per user.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>user_id</code><span class="k k-pk">PK</span><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>university</code></td><td class="c-type"><code>varchar(150)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>faculty</code></td><td class="c-type"><code>varchar(150)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>study_programme</code></td><td class="c-type"><code>varchar(150)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>study_level</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">bachelor | master | phd | other</td></tr>
+<tr><td class="c-name"><code>study_year</code></td><td class="c-type"><code>smallint</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>student_type</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">regular | exchange</td></tr>
+<tr><td class="c-name"><code>home_country</code></td><td class="c-type"><code>varchar(2)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">ISO code, e.g. "SI", "MK"</td></tr>
+<tr><td class="c-name"><code>home_city</code></td><td class="c-type"><code>varchar(100)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>languages</code></td><td class="c-type"><code>text[]</code></td><td class="c-null"></td><td class="c-def"><code>[]</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>birth_date</code></td><td class="c-type"><code>date</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">private: others only see the age</td></tr>
+<tr><td class="c-name"><code>smoker</code></td><td class="c-type"><code>boolean</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>has_pets</code></td><td class="c-type"><code>boolean</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>lifestyle</code></td><td class="c-type"><code>text[]</code></td><td class="c-null"></td><td class="c-def"><code>[]</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>budget_max</code></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">€ per month</td></tr>
+<tr><td class="c-name"><code>move_in_date</code></td><td class="c-type"><code>date</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>preferred_city</code></td><td class="c-type"><code>varchar(100)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>stay_length</code></td><td class="c-type"><code>varchar(10)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">short (up to 6 months) | long (6+) | year (12) | indefinite | negotiable</td></tr>
+<tr><td class="c-name"><code>stay_note</code></td><td class="c-type"><code>varchar(100)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">no longer used, safe to drop</td></tr>
+<tr><td class="c-name"><code>stay_months</code></td><td class="c-type"><code>smallint</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">old field, read only as a fallback for stay_length</td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>updated_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article>
+</section><section class="group" id="g-housing">
+  <div class="group-head"><h2>Housing</h2><p>Places to live, their photos, the hearts students give them, and who actually lived there.</p></div>
+  <article class="table" id="t-HousingListing">
+  <header><h3><code>HousingListing</code></h3><span class="count">39 columns</span></header>
+  <p class="purpose">A room, flat or house. Landlords post rentals; students post sublets and roommate listings.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>owner_id</code></li>
+<li><span>Pointed to by</span> <a href="#t-ChatTopic">ChatTopic</a>.<code>housing_listing_id</code>, <a href="#t-HousingPhoto">HousingPhoto</a>.<code>listing_id</code>, <a href="#t-Review">Review</a>.<code>housing_listing_id</code>, <a href="#t-SavedListing">SavedListing</a>.<code>listing_id</code>, <a href="#t-Tenancy">Tenancy</a>.<code>listing_id</code></li></ul>
+  <ul class="rules"><li>Searched by (status, city); the map searches the public point.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>owner_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>listing_type</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">rental | sublet | roommate</td></tr>
+<tr><td class="c-name"><code>property_type</code></td><td class="c-type"><code>varchar(30)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">room_in_flat | room_in_house | shared_room | studio | apartment | house</td></tr>
+<tr><td class="c-name"><code>title</code></td><td class="c-type"><code>varchar(120)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>description</code></td><td class="c-type"><code>text</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>rent_per_person</code></td><td class="c-type"><code>numeric(10,  2)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">per person, per month</td></tr>
+<tr><td class="c-name"><code>deposit</code></td><td class="c-type"><code>numeric(10,  2)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>utilities_included</code></td><td class="c-type"><code>boolean</code></td><td class="c-null"></td><td class="c-def"><code>false</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>utilities_estimate</code></td><td class="c-type"><code>numeric(10,  2)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>spots_total</code></td><td class="c-type"><code>smallint</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>spots_open</code></td><td class="c-type"><code>smallint</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>total_rooms</code></td><td class="c-type"><code>smallint</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>bathrooms</code></td><td class="c-type"><code>smallint</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>area_m2</code></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>furnishing</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">furnished | semi_furnished | unfurnished</td></tr>
+<tr><td class="c-name"><code>street</code></td><td class="c-type"><code>varchar(200)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>city</code></td><td class="c-type"><code>varchar(100)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>postal_code</code></td><td class="c-type"><code>varchar(10)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>neighbourhood</code></td><td class="c-type"><code>varchar(100)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>latitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">exact point, sent only to the owner</td></tr>
+<tr><td class="c-name"><code>longitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">exact point, sent only to the owner</td></tr>
+<tr><td class="c-name"><code>public_latitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">shown on maps, 80–200 m from the exact point</td></tr>
+<tr><td class="c-name"><code>public_longitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">shown on maps, 80–200 m from the exact point</td></tr>
+<tr><td class="c-name"><code>location_source</code></td><td class="c-type"><code>varchar(10)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">pin (owner placed it) | address (found from the address)</td></tr>
+<tr><td class="c-name"><code>available_from</code></td><td class="c-type"><code>date</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>available_until</code></td><td class="c-type"><code>date</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>min_stay_months</code></td><td class="c-type"><code>smallint</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>address_registration_allowed</code></td><td class="c-type"><code>boolean</code></td><td class="c-null"></td><td class="c-def"><code>false</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>subsidy_eligible</code></td><td class="c-type"><code>boolean</code></td><td class="c-null"></td><td class="c-def"><code>false</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>smoking_allowed</code></td><td class="c-type"><code>boolean</code></td><td class="c-null"></td><td class="c-def"><code>false</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>pets_allowed</code></td><td class="c-type"><code>boolean</code></td><td class="c-null"></td><td class="c-def"><code>false</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>amenities</code></td><td class="c-type"><code>text[]</code></td><td class="c-null"></td><td class="c-def"><code>[]</code></td><td class="c-note">keys, e.g. internet, washing_machine</td></tr>
+<tr><td class="c-name"><code>languages</code></td><td class="c-type"><code>text[]</code></td><td class="c-null"></td><td class="c-def"><code>[]</code></td><td class="c-note">languages the owner speaks</td></tr>
+<tr><td class="c-name"><code>video_tour_url</code></td><td class="c-type"><code>varchar(500)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>status</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"><code>'pending_review'</code></td><td class="c-note">pending_review · active · paused · filled · archived · rejected</td></tr>
+<tr><td class="c-name"><code>reviewed_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>updated_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-HousingPhoto">
+  <header><h3><code>HousingPhoto</code></h3><span class="count">5 columns</span></header>
+  <p class="purpose">Photos of a housing listing, in order. Up to 20.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-HousingListing">HousingListing</a> via <code>listing_id</code></li></ul>
+  <ul class="rules"><li>At most 20 per listing (the server checks). position 0 is the cover.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>listing_id</code><a class="k k-fk" href="#t-HousingListing">FK → HousingListing</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the HousingListing</td></tr>
+<tr><td class="c-name"><code>url</code></td><td class="c-type"><code>varchar(500)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">the file in S3 (housing/…)</td></tr>
+<tr><td class="c-name"><code>position</code></td><td class="c-type"><code>smallint</code></td><td class="c-null"></td><td class="c-def"><code>0</code></td><td class="c-note">0 = the cover</td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-SavedListing">
+  <header><h3><code>SavedListing</code></h3><span class="count">3 columns</span></header>
+  <p class="purpose">“Liked listings”: one row per student per liked place.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>user_id</code>, <a href="#t-HousingListing">HousingListing</a> via <code>listing_id</code></li></ul>
+  <ul class="rules"><li>Primary key is the pair (user_id, listing_id), so a place can be liked once.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>user_id</code><span class="k k-pk">PK</span><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>listing_id</code><span class="k k-pk">PK</span><a class="k k-fk" href="#t-HousingListing">FK → HousingListing</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the HousingListing</td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-Tenancy">
+  <header><h3><code>Tenancy</code></h3><span class="count">9 columns</span></header>
+  <p class="purpose">“This student lives or lived here.” The landlord adds, the student confirms. Unlocks reviews between them.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-HousingListing">HousingListing</a> via <code>listing_id</code>, <a href="#t-User">User</a> via <code>landlord_id</code>, <a href="#t-User">User</a> via <code>student_id</code></li>
+<li><span>Pointed to by</span> <a href="#t-Review">Review</a>.<code>tenancy_id</code></li></ul>
+  <ul class="rules"><li>A student is added to a place once: unique (listing_id, student_id).</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>listing_id</code><a class="k k-fk" href="#t-HousingListing">FK → HousingListing</a></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">set empty if the HousingListing is deleted</td></tr>
+<tr><td class="c-name"><code>listing_title</code></td><td class="c-type"><code>varchar(120)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">kept if the listing is deleted</td></tr>
+<tr><td class="c-name"><code>landlord_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>student_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>status</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"><code>'pending'</code></td><td class="c-note">pending · confirmed · declined · ended</td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>confirmed_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>ended_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article>
+</section><section class="group" id="g-marketplace">
+  <div class="group-head"><h2>Marketplace</h2><p>Second-hand items, their photos, the hearts students give them, and reports about people or items.</p></div>
+  <article class="table" id="t-ListingItem">
+  <header><h3><code>ListingItem</code></h3><span class="count">19 columns</span></header>
+  <p class="purpose">A marketplace item for sale: what it is, where to pick it up, and whether it is still available.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>owner_id</code></li>
+<li><span>Pointed to by</span> <a href="#t-ChatTopic">ChatTopic</a>.<code>market_item_id</code>, <a href="#t-ItemPhoto">ItemPhoto</a>.<code>item_id</code>, <a href="#t-Report">Report</a>.<code>item_id</code>, <a href="#t-SavedItem">SavedItem</a>.<code>item_id</code></li></ul>
+  <ul class="rules"><li>Browse shows only items with status available, and never your own.</li><li>Indexed by category, date and status, the three things the browse filters use.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>owner_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>title</code></td><td class="c-type"><code>varchar(255)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>description</code></td><td class="c-type"><code>text</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>price</code></td><td class="c-type"><code>numeric(10,  2)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">€; 0 shows as “Free”</td></tr>
+<tr><td class="c-name"><code>photo</code></td><td class="c-type"><code>varchar(500)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">the cover: a copy of the first ItemPhoto, so lists and chats need one column</td></tr>
+<tr><td class="c-name"><code>date</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note">when it was posted; “Newest / Oldest first” sort by it</td></tr>
+<tr><td class="c-name"><code>category</code></td><td class="c-type"><code>varchar(30)</code></td><td class="c-null"></td><td class="c-def"><code>'other'</code></td><td class="c-note">furniture · books · electronics · kitchen · home · clothing · bikes · sports · music · other</td></tr>
+<tr><td class="c-name"><code>condition</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">new · like_new · good · fair · worn</td></tr>
+<tr><td class="c-name"><code>contact_preference</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"><code>'message'</code></td><td class="c-note">message · message_then_call · message_then_meet</td></tr>
+<tr><td class="c-name"><code>city</code></td><td class="c-type"><code>varchar(100)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>pickup_area</code></td><td class="c-type"><code>varchar(120)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">e.g. “Študentski dom Koper”, “near FAMNIT”</td></tr>
+<tr><td class="c-name"><code>latitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">exact pick-up point, sent only to the seller</td></tr>
+<tr><td class="c-name"><code>longitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">exact pick-up point, sent only to the seller</td></tr>
+<tr><td class="c-name"><code>public_latitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">shown on maps, 80–200 m from the exact point</td></tr>
+<tr><td class="c-name"><code>public_longitude</code></td><td class="c-type"><code>double precision</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">shown on maps, 80–200 m from the exact point</td></tr>
+<tr><td class="c-name"><code>status</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"><code>'available'</code></td><td class="c-note">available · sold. Sold items leave Browse but stay in My items, Liked items and chats</td></tr>
+<tr><td class="c-name"><code>sold_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">when it was marked sold</td></tr>
+<tr><td class="c-name"><code>updated_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-ItemPhoto">
+  <header><h3><code>ItemPhoto</code> <span class="tag-new">new</span></h3><span class="count">5 columns</span></header>
+  <p class="purpose">Photos of a marketplace item, in order. Up to 10.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-ListingItem">ListingItem</a> via <code>item_id</code></li></ul>
+  <ul class="rules"><li>At most 10 per item (the server checks). Removing a photo deletes its row, and ListingItem.photo moves to the first photo left.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>item_id</code><a class="k k-fk" href="#t-ListingItem">FK → ListingItem</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the ListingItem</td></tr>
+<tr><td class="c-name"><code>url</code></td><td class="c-type"><code>varchar(500)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">the file in S3 (listings/…)</td></tr>
+<tr><td class="c-name"><code>position</code></td><td class="c-type"><code>smallint</code></td><td class="c-null"></td><td class="c-def"><code>0</code></td><td class="c-note">0 = the cover</td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-SavedItem">
+  <header><h3><code>SavedItem</code> <span class="tag-new">new</span></h3><span class="count">3 columns</span></header>
+  <p class="purpose">“Liked items”: one row per student per liked item.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>user_id</code>, <a href="#t-ListingItem">ListingItem</a> via <code>item_id</code></li></ul>
+  <ul class="rules"><li>Primary key is the pair (user_id, item_id), so an item can be liked once.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>user_id</code><span class="k k-pk">PK</span><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>item_id</code><span class="k k-pk">PK</span><a class="k k-fk" href="#t-ListingItem">FK → ListingItem</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the ListingItem</td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note">when it was liked; Liked items are listed newest first</td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-Report">
+  <header><h3><code>Report</code></h3><span class="count">6 columns</span></header>
+  <p class="purpose">A report about a person, optionally about one of their items.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>reporter_id</code>, <a href="#t-User">User</a> via <code>reported_id</code>, <a href="#t-ListingItem">ListingItem</a> via <code>item_id</code></li></ul>
+  
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>reporter_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>reported_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>item_id</code><a class="k k-fk" href="#t-ListingItem">FK → ListingItem</a></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">the item, if the report is about one · set empty if the ListingItem is deleted</td></tr>
+<tr><td class="c-name"><code>description</code></td><td class="c-type"><code>text</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">the reason (Scam, Spam, … or the reporter’s own words)</td></tr>
+<tr><td class="c-name"><code>date</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article>
+</section><section class="group" id="g-messaging">
+  <div class="group-head"><h2>Messaging</h2><p>One chat per pair of people, shared by the marketplace and housing. A chat remembers what it is about and which messages are still unread.</p></div>
+  <article class="table" id="t-Chat">
+  <header><h3><code>Chat</code></h3><span class="count">4 columns</span></header>
+  <p class="purpose">A conversation between two people.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>user1_id</code>, <a href="#t-User">User</a> via <code>user2_id</code></li>
+<li><span>Pointed to by</span> <a href="#t-ChatTopic">ChatTopic</a>.<code>chat_id</code>, <a href="#t-Message">Message</a>.<code>chat_id</code></li></ul>
+  <ul class="rules"><li>One chat per pair of people: before making a new chat, the server looks for one with the same two people in either order.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>user1_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">one chat per pair of people · deleted with the User</td></tr>
+<tr><td class="c-name"><code>user2_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>date</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-ChatTopic">
+  <header><h3><code>ChatTopic</code> <span class="tag-new">new</span></h3><span class="count">6 columns</span></header>
+  <p class="purpose">What a chat is about: the item or place someone wrote from. Shown as the “About this chat” cards on the Messages page.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-Chat">Chat</a> via <code>chat_id</code>, <a href="#t-ListingItem">ListingItem</a> via <code>market_item_id</code>, <a href="#t-HousingListing">HousingListing</a> via <code>housing_listing_id</code></li></ul>
+  <ul class="rules"><li>Unique (chat_id, market_item_id) and unique (chat_id, housing_listing_id): writing about the same thing again doesn’t add a second row.</li><li>Exactly one of market_item_id and housing_listing_id is filled in.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>chat_id</code><a class="k k-fk" href="#t-Chat">FK → Chat</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the Chat</td></tr>
+<tr><td class="c-name"><code>market_item_id</code><a class="k k-fk" href="#t-ListingItem">FK → ListingItem</a></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">filled in when someone wrote from a marketplace item · deleted with the ListingItem</td></tr>
+<tr><td class="c-name"><code>housing_listing_id</code><a class="k k-fk" href="#t-HousingListing">FK → HousingListing</a></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">filled in when someone wrote from a housing listing · deleted with the HousingListing</td></tr>
+<tr><td class="c-name"><code>started_by</code></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">who wrote first about it (a plain user id, not a foreign key)</td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article><article class="table" id="t-Message">
+  <header><h3><code>Message</code></h3><span class="count">7 columns</span></header>
+  <p class="purpose">One message in a chat, and whether the receiver has read it.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-Chat">Chat</a> via <code>chat_id</code>, <a href="#t-User">User</a> via <code>sender_id</code>, <a href="#t-User">User</a> via <code>receiver_id</code></li></ul>
+  <ul class="rules"><li>Indexed by (receiver_id, read_at), so “how many unread messages do I have” is one quick lookup.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>chat_id</code><a class="k k-fk" href="#t-Chat">FK → Chat</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the Chat</td></tr>
+<tr><td class="c-name"><code>sender_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>receiver_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">worked out from the chat, never from the client · deleted with the User</td></tr>
+<tr><td class="c-name"><code>content</code></td><td class="c-type"><code>text</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>sent_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>read_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null">yes</td><td class="c-def"><code>now()</code></td><td class="c-note">when the receiver opened the chat; empty = unread (the raspberry count). Messages from before this column count as read</td></tr>
+    </tbody>
+  </table></div>
+</article>
+</section><section class="group" id="g-trust">
+  <div class="group-head"><h2>Reviews</h2><p>Reviews are always about a person, never about a listing.</p></div>
+  <article class="table" id="t-Review">
+  <header><h3><code>Review</code></h3><span class="count">11 columns</span></header>
+  <p class="purpose">One person’s review of another person.</p>
+  <ul class="links"><li><span>Points to</span> <a href="#t-User">User</a> via <code>reviewer_id</code>, <a href="#t-User">User</a> via <code>reviewee_id</code>, <a href="#t-Tenancy">Tenancy</a> via <code>tenancy_id</code>, <a href="#t-HousingListing">HousingListing</a> via <code>housing_listing_id</code></li></ul>
+  <ul class="rules"><li>One review per person about another person: unique (reviewer_id, reviewee_id). Leaving another review updates the first one.</li><li>One review per stay per side: unique (tenancy_id, reviewer_id).</li><li>A housing review needs a confirmed Tenancy between the two; a marketplace review needs a chat between them.</li></ul>
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>reviewer_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>reviewee_id</code><a class="k k-fk" href="#t-User">FK → User</a></td><td class="c-type"><code>integer</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">deleted with the User</td></tr>
+<tr><td class="c-name"><code>rating</code></td><td class="c-type"><code>smallint</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">1–5</td></tr>
+<tr><td class="c-name"><code>description</code></td><td class="c-type"><code>text</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>updated_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>context</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"><code>'marketplace'</code></td><td class="c-note">marketplace · housing</td></tr>
+<tr><td class="c-name"><code>tenancy_id</code><a class="k k-fk" href="#t-Tenancy">FK → Tenancy</a></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">housing reviews: the stay it came from · set empty if the Tenancy is deleted</td></tr>
+<tr><td class="c-name"><code>housing_listing_id</code><a class="k k-fk" href="#t-HousingListing">FK → HousingListing</a></td><td class="c-type"><code>integer</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">housing reviews: the place (for reference only) · set empty if the HousingListing is deleted</td></tr>
+<tr><td class="c-name"><code>listing_title</code></td><td class="c-type"><code>varchar(120)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note">kept even if the listing is deleted later</td></tr>
+    </tbody>
+  </table></div>
+</article>
+</section><section class="group" id="g-landing">
+  <div class="group-head"><h2>Landing page</h2><p>Contact details left on the public landing page. Not linked to any account.</p></div>
+  <article class="table" id="t-InterestLead">
+  <header><h3><code>InterestLead</code></h3><span class="count">10 columns</span></header>
+  <p class="purpose">A homeowner, agency or partner who left their details.</p>
+  <ul class="links"><li><span>Links</span> none, stands alone</li></ul>
+  
+  <div class="scroll"><table>
+    <thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+<tr><td class="c-name"><code>id</code><span class="k k-pk">PK</span></td><td class="c-type"><code>serial</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>type</code></td><td class="c-type"><code>varchar(20)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note">homeowner · agency · partner</td></tr>
+<tr><td class="c-name"><code>name</code></td><td class="c-type"><code>varchar(255)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>email</code></td><td class="c-type"><code>varchar(255)</code></td><td class="c-null"></td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>phone</code></td><td class="c-type"><code>varchar(50)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>city</code></td><td class="c-type"><code>varchar(100)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>message</code></td><td class="c-type"><code>text</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>language</code></td><td class="c-type"><code>varchar(5)</code></td><td class="c-null">yes</td><td class="c-def"></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>contacted</code></td><td class="c-type"><code>boolean</code></td><td class="c-null"></td><td class="c-def"><code>false</code></td><td class="c-note"></td></tr>
+<tr><td class="c-name"><code>created_at</code></td><td class="c-type"><code>timestamp</code></td><td class="c-null"></td><td class="c-def"><code>now()</code></td><td class="c-note"></td></tr>
+    </tbody>
+  </table></div>
+</article>
+</section>
+
+  <footer class="foot">
+    <p>The diagram shows keys and a few telling columns per table; the tables below list every column.</p>
+    <p>Rules marked “the server checks” (photo limits, one chat per pair) live in the code, not in the database. Everything else on this page is enforced by Postgres itself.</p>
+    <p>Who sees what (exact pins, phone numbers, the trimmed rows guests get) is decided by the server when it sends a row, in <code>server/lib/dto.js</code>, not by the tables.</p>
+  </footer>
+</div>
+
+<!--claude-mermaid-runtime-begin:3477-->
+<style>.mermaid-diagram{margin-block:4px}.mermaid-diagram svg{display:block;margin:0 auto;max-width:100%;height:auto}</style>
+<script src="/_runtime/mermaid-11.16.1.min.js"></script>
+<script>(function(){
+var CFG={"palettes":{"light":{"surface":"#f4efe4","text":"#42392e","line":"#8a7f6d","border":"#7a6c52","bg":"#fffdf8"},"dark":{"surface":"#262b34","text":"#f2f3f5","line":"#a8adb8","border":"#9aa4b8","bg":"#1f232b"}}};
+if(typeof mermaid==='undefined')return;
+var pres=Array.prototype.slice.call(document.querySelectorAll('pre.mermaid')).filter(function(p){if(p.hasAttribute('data-claude-mermaid-claimed'))return false;p.setAttribute('data-claude-mermaid-claimed','1');return true;});
+if(!pres.length)return;
+var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+var root=document.documentElement;
+var items=pres.map(function(pre){
+var mount=document.createElement('div');mount.className='mermaid-diagram';
+return {pre:pre,mount:mount,src:pre.textContent||''};
+});
+var seq=0;
+var renderGen=0;
+var lastKey='';
+function pageBg(fallback){
+var els=[document.body,document.documentElement];
+for(var i=0;i<els.length;i++){
+var c=els[i]&&getComputedStyle(els[i]).backgroundColor;
+if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)')return c;
+}
+return fallback;
+}
+function render(){
+var theme=root.getAttribute('data-theme');
+var dark=theme==='dark'||(!!(mq&&mq.matches)&&theme!=='light');
+var pal=dark?CFG.palettes.dark:CFG.palettes.light;
+var bg=pageBg(pal.bg);
+var key=(dark?'d':'l')+'|'+bg;
+if(key===lastKey)return;
+lastKey=key;
+var gen=++renderGen;
+var font=getComputedStyle(document.body).fontFamily||'sans-serif';
+var nat={useMaxWidth:false};
+mermaid.initialize({
+startOnLoad:false,securityLevel:'strict',theme:'base',
+flowchart:nat,sequence:nat,er:nat,state:nat,class:nat,pie:nat,
+gantt:nat,journey:nat,timeline:nat,gitGraph:nat,mindmap:nat,xyChart:nat,
+quadrantChart:nat,sankey:nat,c4:nat,requirement:nat,block:nat,
+packet:nat,kanban:nat,architecture:nat,radar:nat,
+themeVariables:{background:bg,mainBkg:pal.surface,primaryColor:pal.surface,
+primaryTextColor:pal.text,lineColor:pal.line,primaryBorderColor:pal.border,
+nodeBorder:pal.border,clusterBorder:pal.border,edgeLabelBackground:bg,
+clusterBkg:'rgba(127,127,127,0.07)',titleColor:pal.text,
+darkMode:dark,rowOdd:bg,rowEven:'rgba(127,127,127,0.07)',
+attributeBackgroundColorOdd:bg,attributeBackgroundColorEven:'rgba(127,127,127,0.07)',
+fontSize:'16px',fontFamily:font},
+themeCSS:'.node rect, .node circle, .node polygon, .node path, .cluster rect { stroke-width: 2px; }'
+});
+items.forEach(function(it){
+var id='claude-mermaid-'+seq++;
+mermaid.render(id,it.src).then(function(r){
+if(gen!==renderGen)return;
+var prev=it.pre.previousElementSibling;
+if(prev&&prev.className==='mermaid-diagram'&&prev!==it.mount)return;
+it.mount.innerHTML=r.svg;
+if(!it.mount.parentNode)it.pre.parentNode.insertBefore(it.mount,it.pre);
+it.pre.style.display='none';
+},function(){
+var scratch=document.getElementById(id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+scratch=document.getElementById('d'+id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+if(gen!==renderGen)return;
+if(it.mount.parentNode)it.mount.parentNode.removeChild(it.mount);
+it.pre.style.display='';
+});
+});
+}
+render();
+if(mq&&mq.addEventListener)mq.addEventListener('change',render);
+if(typeof MutationObserver!=='undefined')new MutationObserver(render).observe(root,{attributes:true,attributeFilter:['data-theme']});
+})();</script>
+<!--claude-mermaid-runtime-end-->
+
+</body></html>

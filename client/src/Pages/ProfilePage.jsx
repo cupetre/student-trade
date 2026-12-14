@@ -7,7 +7,7 @@ import AccountSettings from '../components/AccountSettings.jsx';
 import { RatingSummary } from '../components/Stars.jsx';
 import { apiRequest } from '../lib/api';
 import { resolveMediaUrl } from '../lib/media';
-import { updateCurrentUser, isLandlord } from '../lib/useCurrentUser';
+import { updateCurrentUser, isMember } from '../lib/useCurrentUser';
 import { useT, localeFor } from '../lib/i18n';
 import './housing/Housing.css';
 import './profile/Profile.css';
@@ -50,7 +50,7 @@ const ProfilePage = () => {
             if (cancelled) return;
             if (!ok) { setLoadError(data.error); return; }
             setMe(data);
-            const landlord = isLandlord(data);
+            const landlord = isMember(data);
 
             // Everything else loads alongside; a failure just leaves that part out
             apiRequest('/api/rr/get_reviews').then(r => { if (!cancelled && r.ok) setReviews(r.data); });
@@ -141,7 +141,7 @@ const ProfilePage = () => {
         );
     }
 
-    const landlord = isLandlord(me);
+    const landlord = isMember(me);
     const currentPhoto = photo?.url || resolveMediaUrl(me.profile_picture);
     const rating = reviews.length
         ? { count: reviews.length, average: reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviews.length }

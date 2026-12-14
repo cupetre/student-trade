@@ -1,0 +1,59 @@
+# Sidro / Anchor — notes for Claude
+
+A platform for students in Slovenia: Marketplace, Housing, Settle In (guides, cost of living) and Services.
+The name follows the language: **Sidro** in Slovenian, **Anchor** in English (`client/src/lib/brand.js`).
+The repo folder and some old names still say StudentTrade / Kampus.
+
+Read `DESIGN.md` before UI work (colours, components, navigation, roles, change log).
+`HANDOFF.md` lists what is half-built right now: read it first when you pick up work.
+
+## Stack and commands
+
+- `client/`: React 19 + Vite + react-router 7. Plain CSS per page, no UI library.
+  - `npm run dev`, `npm run lint` (must stay clean), `npm run build`
+- `server/`: Express 5 + Prisma 6 + Postgres, socket.io for messages. JWT auth.
+  - `npm run dev`, `npm test` (node --test; tests use `tests/fakePrisma.js`, no database needed)
+  - Schema changes: edit `prisma/schema.prisma`, then `npx prisma db push` and `npx prisma generate`
+- `docker-compose.yml` runs the local Postgres.
+- Hosting plan: Hetzner cloud (small regular plan), not set up yet.
+
+## Accounts (one place: `server/lib/accounts.js`, client: `client/src/lib/useCurrentUser.js`)
+
+- `student` — signed up with a university email. Uses Marketplace, Housing, Settle In, Services.
+- `member` — anyone else, any email. Turns on what they use Sidro for:
+  - "Rent out places" → `User.landlord_status` (pending / approved / rejected; an admin approves)
+  - "Offer services" → a `ProviderProfile` row (pending / approved / rejected; an admin approves)
+  - Older accounts have role `landlord`: treat them as members who rent out places.
+    Always use the helpers (`isMember`, `hostsPlaces`, `approvedHost`, `offersServices`), never `role === 'landlord'`.
+- `admin` — the owner. Services offered by an admin show as "By Sidro" / "By Anchor".
+- Marketplace and Settle In are for students only (`StudentOnly` guard). Housing is for students and
+  members who rent out places (`HostsOrStudents`). Services are open to every account.
+
+## Services rules (`server/lib/serviceRules.js`)
+
+- Kinds on every card: `sidro` (admin), `student`, `professional` (member with an approved provider profile).
+- Every new service is reviewed by an admin. Members' services only show once their provider profile is approved.
+- "Certified translation" only for court interpreters: the admin checks the Ministry of Justice register and gives the `court_interpreter` badge.
+- Not offered on purpose: doing someone's exam, assignment or graded project (tutoring is fine), and health
+  services (massage, chiropractic …) until we know what proof of qualification to ask for.
+- Guests see services without students' names. Any logged-in account can message a provider (opens a chat with a topic).
+- Sidro takes no part in payments.
+
+## Conventions
+
+- **Language.** Every visible text goes through `const t = useT()` with the English text as the key.
+  Slovenian goes in `client/src/lib/sl.js` (formal "vi"; plural forms as functions; server messages matched by `patterns`).
+  Add the Slovenian line in the same change as the English text. Auth pages use `Pages/authCopy.js` instead.
+- **CSS prefixes:** `hs-` housing/shared app, `si-` Settle In, `sv-` Services, `sp-` profiles, `auth-` login/sign-up.
+  Colours only from the tokens in `client/src/index.css` (`--c-*`), plus `--radius*`, `--page-max`, `--page-pad`.
+- Comments explain *why* in plain English, short. Keep files the way they are written (CRLF line endings on Windows are fine).
+- Keep server rules in pure functions in `server/lib/*` and test them in `server/tests/`.
+- Lint the client and run the server tests before saying something is done.
+
+## Working with the owner (Hristijan)
+
+- Don't take screenshots after every style change; only when asked.
+- Don't commit or push unless asked. Don't delete files without asking.
+- Never reuse the dev database password that was once committed in the public repo; secrets live in `.env` (git-ignored).
+- Plans and product docs live in the claude.ai project "Student Trade" (Settle In plan, Hetzner checklist);
+  code decisions go in `DESIGN.md` (change log at the bottom).

@@ -24,7 +24,7 @@ const VerifyPendingPage = () => {
 
     const fromLogin = Boolean(location.state?.fromLogin);
     const emailSendFailed = location.state?.emailSent === false;
-    const isLandlord = location.state?.role === 'landlord';
+    const isLandlord = ['landlord', 'member'].includes(location.state?.role);
     const emailWord = p.word[isLandlord ? 'landlord' : 'student'];
 
     const [email, setEmail] = useState(location.state?.email || readStoredEmail());

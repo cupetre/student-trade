@@ -13,7 +13,8 @@ function formatDate(value, lang) {
 
 function contextLabel(review, t) {
     if (review.context === 'housing') {
-        const who = review.reviewer?.role === 'landlord' ? t('Landlord') : t('Tenant');
+        // housing reviews: members (non-students) are the landlords
+        const who = ['landlord', 'member'].includes(review.reviewer?.role) ? t('Landlord') : t('Tenant');
         return review.listing_title ? `${who} · ${review.listing_title}` : who;
     }
     return t('Marketplace');
