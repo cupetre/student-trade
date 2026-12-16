@@ -1345,6 +1345,8 @@ const text = {
     '{n} items': ({ n }) => `${n} ${plural(n, 'predmet', 'predmeta', 'predmeti', 'predmetov')}`,
     '{from}–{to} of {total} items': ({ from, to, total }) => `${from}–${to} od ${total} ${plural(total, 'predmeta', 'predmetov', 'predmetov', 'predmetov')}`,
     '1 place': '1 oglas',
+    '1 place found': '1 najden oglas',
+    '{n} places found': ({ n }) => `${n} ${plural(n, 'najden oglas', 'najdena oglasa', 'najdeni oglasi', 'najdenih oglasov')}`,
     '{n} places': ({ n }) => `${n} ${plural(n, 'oglas', 'oglasa', 'oglasi', 'oglasov')}`,
     '{n} days ago': ({ n }) => `pred ${n} ${plural(n, 'dnevom', 'dnevoma', 'dnevi', 'dnevi')}`,
     '1 week ago': 'pred 1 tednom',

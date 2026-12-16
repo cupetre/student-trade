@@ -237,7 +237,10 @@ const HousingListPage = ({ mode = 'browse' }) => {
                                 onSubmit={(e) => e.preventDefault()}
                                 aria-label={t('Filters')}
                             >
-                                <h2 className="hs-filters-title">{t('Filters')}</h2>
+                                <div className="hs-filters-title">
+                                    <h2>{t('Filters')}</h2>
+                                    {!loading && <p>{result.total === 1 ? t('1 place found') : t('{n} places found', { n: result.total })}</p>}
+                                </div>
 
                                 <div className="hs-filter">
                                     <label htmlFor="f-city">{t('City')}</label>

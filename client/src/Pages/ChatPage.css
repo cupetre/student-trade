@@ -21,17 +21,16 @@
 }
 
 .ch-page {
-    /* Messages is one white block: only lines divide it, so they're darker than
-       the beige lines on the rest of the site */
+    /* The columns fill the whole window under the top bar. Lines are darker than
+       the beige ones on the rest of the site: they do the structuring here. */
+    --ch-head: 72px;  /* the top row: the same height in all three columns */
     --ch-line: color-mix(in srgb, var(--c-ink) 42%, var(--c-paper));
     --ch-line-soft: color-mix(in srgb, var(--c-ink) 16%, var(--c-paper)); /* between rows */
     --ch-hover: color-mix(in srgb, var(--c-blue-light) 40%, var(--c-paper));
-    max-width: var(--page-max); /* same on every page, see index.css */
-    margin: 0 auto;
-    padding: 20px var(--page-pad) 24px;
+    margin: 0;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
     /* the page fills the window under the top bar; only the lists and the messages scroll */
     flex: 1;
     min-height: 0;
@@ -48,32 +47,22 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     min-height: 0;
     overflow: hidden;
 }
-.ch-title {
-    margin: 0;
-    font-family: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
-    font-weight: 800;
-    font-size: clamp(2rem, 3.4vw, 2.75rem);
-    line-height: 1.1;
-    letter-spacing: -0.02em;
-    color: var(--hs-text);
-}
-
-/* one white block, divided by lines: conversations | open chat | liked listings */
+/* edge to edge, divided by lines: conversations | open chat | liked listings */
 .ch-frame {
     flex: 1;
-    min-height: 420px;
+    min-height: 0;
     display: grid;
-    grid-template-columns: 380px minmax(0, 1fr);
+    --ch-left: clamp(340px, 25vw, 460px);
+    --ch-right: clamp(320px, 22vw, 420px);
+    grid-template-columns: var(--ch-left) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr); /* the lists scroll inside, they never push the block taller */
     background: var(--c-paper);
-    border: 1px solid var(--ch-line);
-    border-radius: var(--radius-lg);
     overflow: hidden;
     transition: grid-template-columns 220ms ease;
 }
-.ch-frame.has-liked { grid-template-columns: 360px minmax(0, 1fr) 330px; }
+.ch-frame.has-liked { grid-template-columns: var(--ch-left) minmax(0, 1fr) var(--ch-right); }
 .ch-frame.is-rail { grid-template-columns: 88px minmax(0, 1fr); }
-.ch-frame.is-rail.has-liked { grid-template-columns: 88px minmax(0, 1fr) 330px; }
+.ch-frame.is-rail.has-liked { grid-template-columns: 88px minmax(0, 1fr) var(--ch-right); }
 @media (prefers-reduced-motion: reduce) { .ch-frame { transition: none; } }
 .ch-card { min-width: 0; min-height: 0; overflow: hidden; }
 .ch-list { border-right: 1px solid var(--ch-line); }
@@ -84,17 +73,30 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     align-items: center;
     gap: 8px;
     margin: 0;
-    padding: 16px 18px;
-    font-size: 1.15rem;
+    padding: 0 18px;
+    min-height: 52px;
+    box-sizing: border-box;
+    font-size: 1.1rem;
     font-weight: 700;
     color: var(--hs-text);
+    background: var(--c-stone-soft);
+    border-bottom: 1px solid var(--ch-line);
+}
+/* the top row, one light blue band: Conversations | the person + Leave a review | About this chat */
+.ch-list-head,
+.ch-thread-head,
+.ch-side > :first-child > .ch-card-title {
+    flex: none;
+    height: var(--ch-head);
+    box-sizing: border-box;
+    background: var(--c-blue-light);
     border-bottom: 1px solid var(--ch-line);
 }
 .ch-card-title span {
     padding: 1px 8px;
     border-radius: 999px;
-    background: var(--hs-brand-soft);
-    color: var(--hs-brand-dark);
+    background: var(--c-attention);
+    color: #fff;
     font-size: 0.78rem;
 }
 
@@ -111,12 +113,9 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 77px; /* the same line as the open chat's header */
-    box-sizing: border-box;
-    padding: 12px 14px 12px 18px;
-    border-bottom: 1px solid var(--ch-line);
+    padding: 0 14px 0 18px;
 }
-.ch-list-head h2 { margin: 0; font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+.ch-list-head h2 { margin: 0; font-size: 1.1rem; font-weight: 700; white-space: nowrap; }
 .ch-tool {
     flex: none;
     width: 44px;
@@ -130,15 +129,16 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     color: var(--hs-text);
     cursor: pointer;
 }
-.ch-tool:hover { background: var(--ch-hover); }
+.ch-tool:hover { background: rgba(255, 255, 255, 0.65); }
 .ch-tool .ch-icon { width: 22px; height: 22px; }
 
 /* names hidden: only the pictures, with the unread number on top */
-.is-rail .ch-list-head { flex-direction: column; justify-content: center; gap: 2px; padding: 10px 0; }
-.is-rail .ch-chats { padding: 6px; }
-.is-rail .ch-item { justify-content: center; padding: 9px 0; }
+.is-rail .ch-list-head { justify-content: center; padding: 0; }
+.ch-rail-search { margin: 12px auto; }
+.ch-rail-search:hover { background: var(--ch-hover); }
+.is-rail .ch-item { justify-content: center; min-height: 76px; padding: 10px 0; }
 .is-rail .ch-item-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* still read out */
-.is-rail .ch-dot { position: absolute; top: 4px; right: 4px; border: 2px solid var(--c-paper); height: 24px; line-height: 20px; }
+.is-rail .ch-dot { position: absolute; top: 6px; right: 10px; border: 2px solid var(--c-paper); height: 24px; line-height: 20px; }
 
 /* search */
 .ch-search {
@@ -183,21 +183,26 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 .ch-chats {
     list-style: none;
     margin: 0;
-    padding: 6px 8px 12px;
+    padding: 0;
+    border-top: 1px solid var(--ch-line);
     overflow-y: auto;
     flex: 1;
     min-height: 0;
 }
-.ch-chats li + li { border-top: 1px solid var(--ch-line-soft); }
+/* each person is a full-width row of the same height, closed off by a line */
+.ch-chats li { border-bottom: 1px solid color-mix(in srgb, var(--c-ink) 26%, var(--c-paper)); }
 .ch-item {
     position: relative;
     display: flex;
     align-items: center;
     gap: 14px;
     width: 100%;
-    padding: 14px 12px;
+    min-height: 102px;
+    box-sizing: border-box;
+    padding: 12px 16px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: 0;
+    box-shadow: inset 5px 0 0 transparent; /* the coloured edge: blue = open, raspberry = new */
     background: none;
     color: var(--hs-text);
     font: inherit;
@@ -205,7 +210,9 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     cursor: pointer;
 }
 .ch-item:hover { background: var(--ch-hover); }
-.ch-item.is-active { background: var(--hs-brand-soft); }
+.ch-item.is-unread { background: var(--c-attention-soft); box-shadow: inset 5px 0 0 var(--c-attention); }
+.ch-item.is-active { background: var(--c-blue-light); box-shadow: inset 5px 0 0 var(--c-blue); }
+.ch-item:focus-visible { outline: 3px solid var(--c-attention); outline-offset: -3px; }
 .ch-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ch-item-top { display: flex; align-items: baseline; gap: 8px; }
 .ch-item-name {
@@ -225,6 +232,23 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.ch-item-about {
+    align-self: flex-start;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ch-item-about--market { background: var(--c-attention-soft); color: var(--c-attention-dark); }
+.ch-item-about--housing { background: var(--c-blue-light); color: var(--c-blue-dark); }
+.ch-item-about--service { background: var(--c-stone-soft); color: var(--c-ink); }
+/* on a coloured row the tag would melt into it */
+.is-active .ch-item-about, .is-unread .ch-item-about { background: var(--c-paper); }
 .ch-item.is-unread .ch-item-name,
 .ch-item.is-unread .ch-item-preview { color: var(--hs-text); font-weight: 700; }
 .ch-dot {
@@ -267,14 +291,11 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 77px;
-    box-sizing: border-box;
-    padding: 12px 22px;
-    border-bottom: 1px solid var(--ch-line);
+    padding: 0 22px;
 }
 .ch-thread-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.ch-thread-who strong { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-thread-who a { font-size: 0.92rem; color: var(--hs-brand); font-weight: 600; text-decoration: none; }
+.ch-thread-who strong { font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-thread-who a { font-size: 0.9rem; color: var(--c-blue-dark); font-weight: 600; text-decoration: none; }
 .ch-thread-who a:hover { text-decoration: underline; }
 .ch-back {
     display: none;
@@ -400,6 +421,7 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     min-height: 0;
     overflow-y: auto;
     padding: 10px 26px 20px;
+    background: var(--c-cream);
 }
 .ch-center { text-align: center; margin: 32px auto; }
 .ch-start { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 320px; }
@@ -414,8 +436,8 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 .ch-day-label span {
     padding: 3px 12px;
     border-radius: 999px;
-    border: 1px solid var(--ch-line-soft);
-    color: var(--hs-muted);
+    background: var(--c-stone-soft);
+    color: var(--c-ink);
     font-size: 0.82rem;
     font-weight: 700;
 }
@@ -535,15 +557,11 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 /* ---------- phones: list or conversation, one at a time ---------- */
 
 @media (max-width: 900px) {
-    .ch-frame { grid-template-columns: 300px minmax(0, 1fr); }
+    .ch-frame { --ch-left: 300px; }
 }
 
 @media (max-width: 760px) {
-    .ch-page { padding: 12px 0 0; gap: 10px; }
-    .ch-page.is-open { padding-top: 0; }
-    .ch-page.is-open .ch-title { display: none; }
-    .ch-title { padding: 0 14px; }
-    .ch-frame { grid-template-columns: minmax(0, 1fr); min-height: 0; border-width: 1px 0 0; border-radius: 0; }
+    .ch-frame { grid-template-columns: minmax(0, 1fr); }
     .ch-list { border-right: 0; }
     .ch-frame.is-open .ch-list { display: none; }
     .ch-frame:not(.is-open) .ch-thread { display: none; }

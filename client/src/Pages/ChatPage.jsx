@@ -562,7 +562,7 @@ const ChatPage = () => {
         <div className="hs-shell">
             <AppNav />
             <main className={`ch-page ${selectedId ? 'is-open' : ''}`}>
-                <h1 className="ch-title">{t('Messages')}</h1>
+                <h1 className="ch-sr">{t('Messages')}</h1>
 
                 <div className={`ch-frame ${selectedId ? 'is-open' : ''} ${showSideColumn ? 'has-liked' : ''} ${rail ? 'is-rail' : ''}`}>
                     {/* ---- conversations (and, on narrower screens, liked places) ---- */}
@@ -574,12 +574,12 @@ const ChatPage = () => {
                                     aria-label={rail ? t('Show names') : t('Hide names')} title={rail ? t('Show names') : t('Hide names')}>
                                     <PanelIcon />
                                 </button>
-                                {rail && (
-                                    <button type="button" className="ch-tool" onClick={openSearch} aria-label={t('Search people by name')} title={t('Search people by name')}>
-                                        <SearchIcon />
-                                    </button>
-                                )}
                             </div>
+                        )}
+                        {rail && (
+                            <button type="button" className="ch-tool ch-rail-search" onClick={openSearch} aria-label={t('Search people by name')} title={t('Search people by name')}>
+                                <SearchIcon />
+                            </button>
                         )}
                         {!rail && <div className="ch-search">
                             <SearchIcon />
@@ -620,6 +620,7 @@ const ChatPage = () => {
                                     {visibleChats.map(chat => {
                                         const last = chat.last_message;
                                         const isUnread = chat.unread > 0;
+                                        const about = chat.topics?.[0];
                                         return (
                                             <li key={chat.chat_id}>
                                                 <button type="button"
@@ -636,6 +637,8 @@ const ChatPage = () => {
                                                         <span className="ch-item-preview">
                                                             {last ? `${last.sender_id === myId ? `${t('You')}: ` : ''}${last.content}` : t('No messages yet')}
                                                         </span>
+                                                        {/* what the chat is about, in its platform's colour */}
+                                                        {about && <span className={`ch-item-about ch-item-about--${about.kind}`}>{about.title}</span>}
                                                     </span>
                                                     {isUnread && <span className="ch-dot">{chat.unread > 99 ? '99+' : chat.unread}<span className="ch-sr"> {t('unread')}</span></span>}
                                                 </button>
@@ -666,7 +669,7 @@ const ChatPage = () => {
                             <>
                                 <header className="ch-thread-head">
                                     <button type="button" className="ch-back" onClick={backToList} aria-label={t('All messages')}><BackIcon /></button>
-                                    <Avatar src={resolveMediaUrl(person.photo)} name={person.name} size={52} />
+                                    <Avatar src={resolveMediaUrl(person.photo)} name={person.name} size={46} />
                                     <div className="ch-thread-who">
                                         <strong>{person.name}</strong>
                                         {person.id && <Link to={`/users/${person.id}`}>{t('View profile')}</Link>}
