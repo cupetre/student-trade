@@ -80,7 +80,8 @@ async function getPublicProfile(req, res) {
             findUserWithProfile(id),
             findUserWithProfile(req.user.id),
         ]);
-        if (!target) return res.status(404).json({ error: 'User not found' });
+        // Someone who is blocked has no page, except for an admin
+        if (!target || (target.blocked_at && viewer?.role !== 'admin')) return res.status(404).json({ error: 'User not found' });
 
         const access = await profileAccess(viewer, target, {
             chatted: () => haveChatted(viewer.id, target.id),

@@ -1,13 +1,14 @@
 const prisma = require('../lib/prisma');
+const { USES_FIELDS } = require('../lib/accounts');
 
-const PERSON = { select: { id: true, fullname: true, profile_picture: true, role: true, landlord_status: true } };
+const PERSON = { select: { id: true, fullname: true, profile_picture: true, role: true, uses: USES_FIELDS } };
 
 async function findTenancy(id) {
     return prisma.tenancy.findUnique({ where: { id } });
 }
 
 async function findTenancyFor(listingId, studentId) {
-    return prisma.tenancy.findUnique({ where: { listing_id_student_id: { listing_id: listingId, student_id: studentId } } });
+    return prisma.tenancy.findUnique({ where: { post_id_student_id: { post_id: listingId, student_id: studentId } } });
 }
 
 async function createTenancy(data) {
@@ -26,7 +27,7 @@ async function deleteTenancy(id) {
 // landlord's own review of each tenant
 async function listTenantsOfListing(listingId, landlordId) {
     return prisma.tenancy.findMany({
-        where: { listing_id: listingId },
+        where: { post_id: listingId },
         orderBy: { created_at: 'desc' },
         include: {
             student: PERSON,
@@ -42,7 +43,7 @@ async function listStaysOfStudent(studentId) {
         orderBy: { created_at: 'desc' },
         include: {
             landlord: PERSON,
-            listing: {
+            post: {
                 select: { id: true, title: true, city: true, status: true, photos: { orderBy: { position: 'asc' }, take: 1 } },
             },
             reviews: { where: { reviewer_id: studentId } },

@@ -61,8 +61,8 @@ test('deleting the account asks for the password and deletes only that account',
     const hashed = await bcrypt.hash('my-password', 4);
     let deleted = null;
     prisma.user = {
-        findUnique: async (q) => (q.select && q.select.listings
-            ? { profile_picture: null, listings: [], housingListings: [] }
+        findUnique: async (q) => (q.select && q.select.posts
+            ? { profile_picture: null, posts: [] }
             : { id: 5, email: 'a@student.upr.si', role: 'student', hashedpassword: hashed }),
         delete: async (query) => { deleted = query; return {}; },
     };

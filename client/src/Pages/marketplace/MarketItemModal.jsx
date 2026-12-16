@@ -271,10 +271,14 @@ const MarketItemModal = ({ id, onClose, guest = false, onLikeChange }) => {
                                 <div className="mk-contact">
                                     <h3>{t('This is your item')}</h3>
                                     <div className="mk-contact-actions">
-                                        <Link to={`/marketplace/${item.id}/edit`} className="hs-btn">{t('Edit item')}</Link>
-                                        <button type="button" className="hs-btn hs-btn--ghost" disabled={statusBusy} onClick={() => setStatus(sold ? 'available' : 'sold')}>
-                                            {sold ? t('Put back on sale') : t('Mark as sold')}
-                                        </button>
+                                        {item.status !== 'removed' && (
+                                            <>
+                                                <Link to={`/marketplace/${item.id}/edit`} className="hs-btn">{t('Edit item')}</Link>
+                                                <button type="button" className="hs-btn hs-btn--ghost" disabled={statusBusy} onClick={() => setStatus(sold ? 'available' : 'sold')}>
+                                                    {sold ? t('Put back on sale') : t('Mark as sold')}
+                                                </button>
+                                            </>
+                                        )}
                                         {confirmDelete ? (
                                             <span className="hs-confirm">
                                                 {t('Delete for good?')}
@@ -285,6 +289,7 @@ const MarketItemModal = ({ id, onClose, guest = false, onLikeChange }) => {
                                             <button type="button" className="hs-btn hs-btn--ghost" onClick={() => setConfirmDelete(true)}>{t('Delete')}</button>
                                         )}
                                     </div>
+                                    {item.status === 'removed' && <p className="hs-hint">{t('We took this down.')}{item.admin_note && <> {t('Reason: {reason}', { reason: item.admin_note })}</>}</p>}
                                     {sold && <p className="hs-hint">{t('Sold items are hidden from the marketplace. People you talked to can still see it.')}</p>}
                                     {contactError && <div className="hs-alert hs-alert--error" role="alert">{t(contactError)}</div>}
                                 </div>

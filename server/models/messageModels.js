@@ -39,15 +39,12 @@ async function chatHistory({ user1_id }) {
                 orderBy: { created_at: 'desc' },
                 take: 5,
                 include: {
-                    market_item: { select: { id: true, title: true, price: true, photo: true, city: true, owner_id: true, status: true } },
-                    housing_listing: {
+                    post: {
                         select: {
-                            id: true, title: true, rent_per_person: true, city: true, status: true, owner_id: true,
-                            photos: { orderBy: { position: 'asc' }, take: 1, select: { url: true } },
+                            id: true, type: true, title: true, price: true, city: true, status: true, owner_id: true,
+                            photos: { orderBy: [{ position: 'asc' }, { id: 'asc' }], take: 1, select: { url: true } },
+                            service: { select: { price_type: true, category: true, online: true } },
                         },
-                    },
-                    service_offer: {
-                        select: { id: true, title: true, price: true, price_type: true, city: true, online: true, status: true, owner_id: true, category: true },
                     },
                 },
             },
@@ -56,19 +53,13 @@ async function chatHistory({ user1_id }) {
     });
 };
 
-// Remembers that this chat is about an item / listing / service (once per chat and thing)
-async function addChatTopic({ chat_id, market_item_id = null, housing_listing_id = null, service_offer_id = null, started_by }) {
-    const where = market_item_id ? { chat_id, market_item_id }
-        : service_offer_id ? { chat_id, service_offer_id }
-        : { chat_id, housing_listing_id };
-    const existing = await prisma.chatTopic.findFirst({ where, select: { id: true } });
-    if (existing) return existing;
-    try {
-        return await prisma.chatTopic.create({ data: { chat_id, market_item_id, housing_listing_id, service_offer_id, started_by } });
-    } catch (err) {
-        if (err.code === 'P2002') return null; // added at the same moment by another request
-        throw err;
-    }
+// Remembers that this chat is about a post (once per chat and post)
+async function addChatTopic({ chat_id, post_id, started_by }) {
+    return prisma.chatTopic.upsert({
+        where: { chat_id_post_id: { chat_id, post_id } },
+        create: { chat_id, post_id, started_by },
+        update: {},
+    });
 }
 
 async function findChatById(id) {

@@ -140,4 +140,5 @@
 .mp-use-status--pending { border: 1.5px dashed var(--c-muted); color: var(--c-ink); }
 .mp-use-status--approved { background: var(--c-blue-light); color: var(--c-blue-dark); }
 .mp-use-status--rejected { background: var(--c-attention-soft); color: var(--c-attention-dark); }
+.mp-use-reason { font-size: 0.85rem; color: var(--c-muted); overflow-wrap: anywhere; }
 .mp-uses-note { margin: 10px 0 0; font-size: 0.85rem; color: var(--c-muted); }

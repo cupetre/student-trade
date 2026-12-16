@@ -16,17 +16,16 @@ const AMENITIES = [
 // Same list as student profiles
 const { LANGUAGES } = require('./profileOptions');
 
-// pending_review -> active (approved) -> paused / filled -> archived
-const STATUSES = ['pending_review', 'active', 'paused', 'filled', 'archived', 'rejected'];
-
-// What an owner may change the status to, from each status.
-// Going live from pending_review or rejected is an admin decision.
+// What an owner may change the status to, from each status (statuses: lib/posts.js).
+// Going live from waiting or rejected is an admin decision, and a place an
+// admin removed stays removed.
 const OWNER_STATUS_CHANGES = {
-    active: ['paused', 'filled', 'archived'],
-    paused: ['active', 'filled', 'archived'],
-    filled: ['active', 'archived'],
-    pending_review: ['archived'],
+    live: ['paused', 'done', 'archived'],
+    paused: ['live', 'done', 'archived'],
+    done: ['live', 'archived'],
+    waiting: ['archived'],
     rejected: ['archived'],
+    removed: [],
     archived: [],
 };
 
@@ -41,6 +40,5 @@ module.exports = {
     FURNISHING,
     AMENITIES,
     LANGUAGES,
-    STATUSES,
     OWNER_STATUS_CHANGES,
 };

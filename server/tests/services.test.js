@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 
 const prisma = require('../lib/prisma');
 const rules = require('../lib/serviceRules');
-const { contactProvider, createServiceHandler, getServiceHandler, adminReviewService, getProvider, saveMyProviderProfile } = require('../controllers/serviceController');
+const { contactProvider, createServiceHandler, getServiceHandler, getProvider, saveMyProviderProfile } = require('../controllers/serviceController');
 
 function fakeRes() {
     return {
@@ -20,10 +20,11 @@ function fakeRes() {
     };
 }
 const silentLog = { info() {}, warn() {}, error() {} };
+const services = (status) => [{ use: 'services', status }];
 
 const offer = (over) => ({
-    id: 3, owner_id: 9, category: 'certified_translation', title: 'Court translation MK–SL', description: 'Certified translations between Macedonian and Slovene.',
-    languages: ['mk', 'sl'], price_type: 'per_page', price: 20, city: 'Koper', online: true, status: 'active', badge: 'court_interpreter',
+    id: 3, type: 'service', owner_id: 9, category: 'certified_translation', title: 'Court translation MK–SL', description: 'Certified translations between Macedonian and Slovene.',
+    languages: ['mk', 'sl'], price_type: 'per_page', price: 20, city: 'Koper', online: true, status: 'live', badge: 'court_interpreter',
     owner: { id: 9, fullname: 'Elena T.', profile_picture: null, role: 'student' }, created_at: new Date('2026-11-18'), ...over,
 });
 
@@ -47,11 +48,12 @@ test('browse filters: only live offers from visible providers, by who offers, ca
     const q = rules.readServiceQuery({ category: 'translation', language: 'mk', city: 'Koper', online: '1', q: 'diploma', page: '2', by: 'professional', sort: 'price_asc' });
     assert.deepEqual(q, { category: 'translation', search: 'diploma', language: 'mk', city: 'Koper', online: true, by: 'professional', sort: 'price_asc', page: 2 });
     const where = rules.browseWhere(q).AND;
-    assert.deepEqual(where[0], { status: 'active' });
+    assert.deepEqual(where[0], { type: 'service', status: 'live' });
     assert.equal(where[1], rules.VISIBLE_OWNER, 'professionals only once approved');
-    assert.ok(where.some((w) => w.owner && w.owner.role && w.owner.role.in.includes('member') && w.owner.role.in.includes('landlord')));
-    assert.ok(where.some((w) => w.languages && w.languages.has === 'mk'));
-    assert.ok(where.some((w) => w.OR && w.OR.some((o) => o.online === true)), 'online offers count for any city');
+    assert.equal(rules.VISIBLE_OWNER.owner.blocked_at, null, 'nobody who is blocked');
+    assert.ok(where.some((w) => w.owner && w.owner.role === 'member'));
+    assert.ok(where.some((w) => w.service?.languages?.has === 'mk'));
+    assert.ok(where.some((w) => w.OR && w.OR.some((o) => o.service?.online === true)), 'online offers count for any city');
     const fallback = rules.readServiceQuery({ category: 'nope', language: 'xx', page: '-4', by: 'aliens', sort: 'random' });
     assert.equal(fallback.category, null);
     assert.equal(fallback.by, null);
@@ -60,23 +62,24 @@ test('browse filters: only live offers from visible providers, by who offers, ca
 });
 
 test('a certified translation only goes live with the court interpreter badge', () => {
-    const o = offer({ status: 'pending_review', badge: null });
-    assert.throws(() => rules.reviewDecision(o, { status: 'active' }), { field: 'badge' });
-    assert.equal(rules.reviewDecision(o, { status: 'active', badge: 'court_interpreter' }).badge, 'court_interpreter');
-    assert.equal(rules.reviewDecision(offer({ category: 'tutoring', badge: null }), { status: 'active' }).status, 'active');
-    assert.throws(() => rules.reviewDecision(o, { status: 'active', badge: 'astronaut' }), { field: 'badge' });
+    const o = offer({ status: 'waiting', badge: null });
+    assert.throws(() => rules.approvalBadge(o, {}), { field: 'badge' });
+    assert.equal(rules.approvalBadge(o, { badge: 'court_interpreter' }), 'court_interpreter');
+    assert.equal(rules.approvalBadge(offer({ category: 'tutoring', badge: null }), {}), null);
+    assert.throws(() => rules.approvalBadge(o, { badge: 'astronaut' }), { field: 'badge' });
 });
 
 test('owners can only pause and resume; edits send some offers back to review', () => {
     assert.equal(rules.ownerStatusChange(offer(), 'paused'), 'paused');
-    assert.equal(rules.ownerStatusChange(offer({ status: 'paused' }), 'active'), 'active');
-    assert.equal(rules.ownerStatusChange(offer({ status: 'pending_review' }), 'active'), null, 'no approving yourself');
-    assert.equal(rules.ownerStatusChange(offer({ status: 'rejected' }), 'active'), null);
+    assert.equal(rules.ownerStatusChange(offer({ status: 'paused' }), 'live'), 'live');
+    assert.equal(rules.ownerStatusChange(offer({ status: 'waiting' }), 'live'), null, 'no approving yourself');
+    assert.equal(rules.ownerStatusChange(offer({ status: 'rejected' }), 'live'), null);
+    assert.equal(rules.ownerStatusChange(offer({ status: 'removed' }), 'live'), null, 'taken down stays down');
 
-    assert.deepEqual(rules.statusAfterEdit(offer({ status: 'rejected', category: 'tutoring' }), { category: 'tutoring', languages: ['en'] }), { status: 'pending_review' });
+    assert.deepEqual(rules.statusAfterEdit(offer({ status: 'rejected', category: 'tutoring' }), { category: 'tutoring', languages: ['en'] }), { status: 'waiting', admin_note: null });
     assert.deepEqual(rules.statusAfterEdit(offer(), { category: 'certified_translation', languages: ['sl', 'mk'] }), {}, 'same languages keep the badge');
-    assert.deepEqual(rules.statusAfterEdit(offer(), { category: 'certified_translation', languages: ['mk', 'en'] }), { status: 'pending_review', badge: null });
-    assert.deepEqual(rules.statusAfterEdit(offer({ category: 'tutoring', badge: null }), { category: 'certified_translation', languages: ['mk', 'sl'] }), { status: 'pending_review', badge: null });
+    assert.deepEqual(rules.statusAfterEdit(offer(), { category: 'certified_translation', languages: ['mk', 'en'] }), { status: 'waiting', admin_note: null, badge: null });
+    assert.deepEqual(rules.statusAfterEdit(offer({ category: 'tutoring', badge: null }), { category: 'certified_translation', languages: ['mk', 'sl'] }), { status: 'waiting', admin_note: null, badge: null });
 });
 
 test('every service says who offers it; guests don’t see students’ names, but do see businesses', () => {
@@ -90,12 +93,11 @@ test('every service says who offers it; guests don’t see students’ names, bu
     assert.equal(member.status, undefined, 'status only for the owner and admins');
     assert.equal(rules.toServiceDto(long, { viewerId: 9 }).status, 'active');
 
-    const business = offer({ owner: { id: 11, fullname: 'Petra K.', role: 'member', providerProfile: { display_name: 'Prevodi Petra s.p.', headline: 'Court interpreter since 2015', status: 'approved' } } });
+    const business = offer({ owner: { id: 11, fullname: 'Petra K.', role: 'member', providerProfile: { display_name: 'Prevodi Petra s.p.', headline: 'Court interpreter since 2015' } } });
     const seen = rules.toServiceDto(business, { guest: true });
     assert.equal(seen.provider.kind, 'professional');
     assert.equal(seen.provider.name, 'Prevodi Petra s.p.');
     assert.equal(rules.toServiceDto(offer({ owner: { id: 1, fullname: 'Admin', role: 'admin' } }), { guest: true }).provider.kind, 'sidro');
-    assert.equal(rules.toServiceDto(offer({ owner: { id: 12, fullname: 'Old L.', role: 'landlord' } }), {}).provider.kind, 'professional', 'older landlord accounts are members');
 });
 
 test('provider profiles: businesses need a name and a registration number; who they are changing means a new check', () => {
@@ -108,28 +110,27 @@ test('provider profiles: businesses need a name and a registration number; who t
     assert.equal(rules.validateProviderProfile({ provider_type: 'individual', registration_number: '999999' }).registration_number, null);
     assert.throws(() => rules.validateProviderProfile({ website: 'not a site' }), { field: 'website' });
 
-    const member = { role: 'member' };
-    assert.equal(rules.providerStatusAfterSave({ role: 'student' }, null, ok), 'approved', 'students need no check');
-    assert.equal(rules.providerStatusAfterSave(member, null, ok), 'pending');
-    const approved = { ...ok, status: 'approved' };
-    assert.equal(rules.providerStatusAfterSave(member, approved, { ...ok, headline: 'New line' }), 'approved', 'a new headline keeps the approval');
-    assert.equal(rules.providerStatusAfterSave(member, approved, { ...ok, display_name: 'Other d.o.o.' }), 'pending');
-    assert.equal(rules.providerStatusAfterSave(member, { ...ok, status: 'rejected' }, ok), 'pending');
+    const approved = { role: 'member', uses: services('approved') };
+    assert.equal(rules.providerStatusAfterSave({ role: 'student' }, null, ok), null, 'students need no check');
+    assert.equal(rules.providerStatusAfterSave({ role: 'member', uses: [] }, null, ok), 'waiting');
+    assert.equal(rules.providerStatusAfterSave(approved, ok, { ...ok, headline: 'New line' }), 'approved', 'a new headline keeps the approval');
+    assert.equal(rules.providerStatusAfterSave(approved, ok, { ...ok, display_name: 'Other d.o.o.' }), 'waiting');
+    assert.equal(rules.providerStatusAfterSave({ role: 'member', uses: services('rejected') }, ok, ok), 'waiting');
 });
 
 test('a member’s service only goes live once the member is an approved provider', () => {
-    const pendingMember = offer({ category: 'tutoring', badge: null, owner: { id: 11, role: 'member', providerProfile: { status: 'pending' } } });
-    assert.throws(() => rules.reviewDecision(pendingMember, { status: 'active' }), { field: 'status' });
-    const approvedMember = offer({ category: 'tutoring', badge: null, owner: { id: 11, role: 'member', providerProfile: { status: 'approved' } } });
-    assert.equal(rules.reviewDecision(approvedMember, { status: 'active' }).status, 'active');
+    const pendingMember = offer({ category: 'tutoring', badge: null, owner: { id: 11, role: 'member', uses: services('waiting') } });
+    assert.throws(() => rules.approvalBadge(pendingMember), { field: 'status' });
+    const approvedMember = offer({ category: 'tutoring', badge: null, owner: { id: 11, role: 'member', uses: services('approved') } });
+    assert.equal(rules.approvalBadge(approvedMember), null);
 });
 
 test('contacting: not your own, not hidden ones; anyone logged in can write; opens the chat with the topic', async () => {
     let topic = null; let sent = null;
-    prisma.serviceOffer = { findUnique: async ({ where }) => (where.id === 3 ? offer() : where.id === 4 ? offer({ id: 4, status: 'paused' })
-        : where.id === 6 ? offer({ id: 6, owner_id: 11, owner: { id: 11, role: 'member', providerProfile: { status: 'pending' } } }) : null) };
+    prisma.post = { findUnique: async ({ where }) => (where.id === 3 ? offer() : where.id === 4 ? offer({ id: 4, status: 'paused' })
+        : where.id === 6 ? offer({ id: 6, owner_id: 11, owner: { id: 11, role: 'member', uses: services('waiting') } }) : null) };
     prisma.chat = { findFirst: async () => null, create: async () => ({ id: 41 }), findUnique: async () => ({ id: 41, user1_id: 7, user2_id: 9 }) };
-    prisma.chatTopic = { findFirst: async () => null, create: async ({ data }) => { topic = data; return data; } };
+    prisma.chatTopic = { upsert: async ({ create }) => { topic = create; return create; } };
     prisma.message = { create: async ({ data }) => { sent = data; return { id: 1, ...data }; } };
     const req = (id, user, message = 'Hi, can you translate my criminal record certificate?') => ({ params: { id: String(id) }, body: { message }, user: { id: user }, log: silentLog });
 
@@ -147,7 +148,7 @@ test('contacting: not your own, not hidden ones; anyone logged in can write; ope
     await contactProvider(req(3, 7), res);
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));
     assert.equal(res.body.chat_id, 41);
-    assert.equal(topic.service_offer_id, 3);
+    assert.equal(topic.post_id, 3);
     assert.match(sent.content, /^About your service “Court translation MK–SL”/);
 });
 
@@ -155,14 +156,14 @@ test('who can offer: students and admins straight away, members once they have a
     let created = null;
     const accounts = {
         5: { id: 5, role: 'student' },
-        7: { id: 7, role: 'member', providerProfile: null },
-        8: { id: 8, role: 'member', providerProfile: { status: 'pending' } },
-        10: { id: 10, role: 'member', providerProfile: { status: 'rejected' } },
+        7: { id: 7, role: 'member', uses: [] },
+        8: { id: 8, role: 'member', uses: services('waiting') },
+        10: { id: 10, role: 'member', uses: services('rejected') },
     };
     prisma.user = { findUnique: async ({ where }) => accounts[where.id] };
-    prisma.serviceOffer = {
+    prisma.post = {
         count: async () => 0,
-        create: async ({ data }) => { created = data; return { id: 10, ...data, owner: { id: data.owner_id, fullname: 'Ana', role: accounts[data.owner_id].role }, created_at: new Date() }; },
+        create: async ({ data }) => { created = data; return { id: 10, ...data, service: data.service.create, owner: { id: data.owner_id, fullname: 'Ana', role: accounts[data.owner_id].role }, created_at: new Date() }; },
     };
     const body = { category: 'paperwork', title: 'I come with you to the upravna enota', description: 'I speak Slovene and Macedonian and have done it three times.', languages: ['sl', 'mk'], city: 'Koper', price_type: 'fixed', price: 15 };
     const run = async (id) => { const res = fakeRes(); await createServiceHandler({ body, user: { id }, log: silentLog }, res); return res; };
@@ -173,18 +174,20 @@ test('who can offer: students and admins straight away, members once they have a
     assert.equal(res.statusCode, 201, 'a pending provider can prepare services');
     res = await run(5);
     assert.equal(res.statusCode, 201);
-    assert.equal(created.status, 'pending_review');
+    assert.equal(created.status, 'waiting');
+    assert.equal(created.type, 'service');
+    assert.equal(created.service.create.category, 'paperwork', 'its details are saved with it');
     assert.equal(res.body.service.status, 'pending_review');
 });
 
 test('provider pages: none for members not yet approved, none for students to guests', async () => {
     const people = {
         9: { id: 9, fullname: 'Elena T.', role: 'student', created_at: new Date(), providerProfile: null },
-        11: { id: 11, fullname: 'Petra K.', role: 'member', created_at: new Date(), providerProfile: { status: 'pending' } },
-        12: { id: 12, fullname: 'Marko', role: 'member', created_at: new Date(), providerProfile: { status: 'approved', display_name: 'Selitve Marko s.p.' } },
+        11: { id: 11, fullname: 'Petra K.', role: 'member', created_at: new Date(), uses: services('waiting') },
+        12: { id: 12, fullname: 'Marko', role: 'member', created_at: new Date(), uses: services('approved'), providerProfile: { display_name: 'Selitve Marko s.p.' } },
     };
     prisma.user = { findUnique: async ({ where }) => people[where.id] };
-    prisma.serviceOffer = { findMany: async ({ where }) => [offer({ id: 20, owner_id: where.owner_id, owner: undefined })] };
+    prisma.post = { findMany: async ({ where }) => [offer({ id: 20, owner_id: where.owner_id, owner: undefined })] };
     const ask = async (id, user) => { const res = fakeRes(); await getProvider({ params: { id: String(id) }, user, log: silentLog }, res); return res; };
 
     assert.equal((await ask(11, { id: 5 })).statusCode, 404);
@@ -198,24 +201,24 @@ test('provider pages: none for members not yet approved, none for students to gu
 });
 
 test('saving a provider profile: members wait for approval, students don’t', async () => {
-    let saved = null;
-    prisma.providerProfile = { findUnique: async () => null, upsert: async ({ create }) => { saved = create; return create; } };
+    let use = null;
+    prisma.providerProfile = { findUnique: async () => null, upsert: async ({ create }) => create };
+    prisma.memberUse = { upsert: async ({ create }) => { use = create; } };
+    prisma.$transaction = async (fn) => fn(prisma);
     prisma.user = { findUnique: async ({ where }) => ({ id: where.id, role: where.id === 5 ? 'student' : 'member' }) };
     let res = fakeRes();
     await saveMyProviderProfile({ body: { headline: 'Maths tutor' }, user: { id: 5 }, log: silentLog }, res);
-    assert.equal(saved.status, 'approved');
+    assert.equal(use, null, 'nothing to approve');
+    assert.equal(res.body.profile.status, 'approved');
     assert.equal(res.body.needs_approval, false);
     res = fakeRes();
     await saveMyProviderProfile({ body: { provider_type: 'sole_trader', display_name: 'Masaže Ana s.p.', registration_number: '87654321' }, user: { id: 7 }, log: silentLog }, res);
-    assert.equal(saved.status, 'pending');
+    assert.equal(use.status, 'waiting');
     assert.equal(res.body.profile.status, 'pending');
 });
 
-test('hidden offers are visible to their owner only; admin review checks the badge', async () => {
-    prisma.serviceOffer = {
-        findUnique: async () => offer({ status: 'pending_review', badge: null }),
-        update: async ({ data }) => offer({ ...data }),
-    };
+test('hidden offers are visible to their owner and admins only', async () => {
+    prisma.post = { findUnique: async () => offer({ status: 'waiting', badge: null }) };
     prisma.user = { findUnique: async ({ where }) => ({ id: where.id, role: where.id === 1 ? 'admin' : 'student' }) };
     let res = fakeRes();
     await getServiceHandler({ params: { id: '3' }, user: { id: 5 }, log: silentLog }, res);
@@ -226,12 +229,4 @@ test('hidden offers are visible to their owner only; admin review checks the bad
     res = fakeRes();
     await getServiceHandler({ params: { id: '3' }, user: { id: 1 }, log: silentLog }, res);
     assert.equal(res.statusCode, 200, 'admins see it to review it');
-
-    res = fakeRes();
-    await adminReviewService({ params: { id: '3' }, body: { status: 'active' }, user: { id: 1 }, log: silentLog }, res);
-    assert.equal(res.statusCode, 400);
-    res = fakeRes();
-    await adminReviewService({ params: { id: '3' }, body: { status: 'active', badge: 'court_interpreter' }, user: { id: 1 }, log: silentLog }, res);
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.service.badge, 'court_interpreter');
 });

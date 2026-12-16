@@ -76,6 +76,7 @@ export const SERVICE_STATUS = {
     active: 'Live',
     paused: 'Paused',
     rejected: 'Not approved',
+    removed: 'Removed', // by an admin; the owner can only delete it
 };
 
 export const CITY_SUGGESTIONS = ['Koper', 'Ljubljana', 'Maribor', 'Nova Gorica', 'Novo mesto', 'Izola', 'Portorož', 'Celje', 'Kranj'];

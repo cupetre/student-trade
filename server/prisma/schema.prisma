@@ -1,8 +1,11 @@
-// Prisma schema for Sidro / Anchor (formerly Student Trade).
-// This describes the same tables as server/db/schema.sql — Prisma reads
-// THIS file to generate a type-safe client; schema.sql is kept only as
-// the plain-SQL reference for the docker-compose auto-seed and the VPS
-// setup script.
+// Prisma schema for Sidro / Anchor (formerly Student Trade). Explained with a
+// diagram in "Sidro Data Model.html".
+//
+// The idea: everything people publish is a Post. What only one type has lives in
+// its own details table (same id), so photos, likes, chats, reports and reviews
+// by an admin are built once. Read and written through lib/posts.js.
+//
+// server/db/schema.sql is the same in plain SQL, for a fresh database (docker-compose).
 
 generator client {
   provider = "prisma-client-js"
@@ -12,6 +15,8 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// ---------- Accounts ----------
 
 model User {
   id              Int      @id @default(autoincrement())
@@ -27,11 +32,8 @@ model User {
   // We store only a SHA-256 hash of the emailed token, never the token itself,
   // so a leaked database can't be used to verify accounts.
   // student (university email) | member (any email) | admin — see lib/accounts.js.
-  // 'landlord' = a member account made before 30 Nov 2026; treated as a member that rents out places.
-  role            String  @default("student") @db.VarChar(20)
-  // "Rent out places" turned on: pending | approved | rejected (empty = not renting out)
-  landlord_status String? @db.VarChar(20)
-  phone           String? @db.VarChar(50)
+  role  String  @default("student") @db.VarChar(20)
+  phone String? @db.VarChar(50)
 
   email_verified          Boolean   @default(false)
   verification_token_hash String?   @unique @db.VarChar(64)
@@ -43,292 +45,73 @@ model User {
   password_reset_expires_at DateTime?
   password_reset_sent_at    DateTime?
 
-  listings         ListingItem[]
-  chatsAsUser1     Chat[]        @relation("ChatUser1")
-  chatsAsUser2     Chat[]        @relation("ChatUser2")
-  sentMessages     Message[]     @relation("MessageSender")
-  receivedMessages Message[]     @relation("MessageReceiver")
-  reportsFiled     Report[]      @relation("ReportReporter")
-  reportsReceived  Report[]      @relation("ReportReported")
-  reviewsWritten   Review[]      @relation("ReviewReviewer")
-  reviewsReceived  Review[]      @relation("ReviewReviewee")
-  housingListings  HousingListing[]
-  savedListings    SavedListing[]
-  savedItems       SavedItem[]
-  studentProfile   StudentProfile?
+  // Blocked by an admin: can't log in, and their posts are hidden while this is set
+  blocked_at     DateTime?
+  blocked_reason String?   @db.VarChar(300)
+
+  uses            MemberUse[]      @relation("MemberUseOwner")
+  usesReviewed    MemberUse[]      @relation("MemberUseReviewer")
+  providerProfile ProviderProfile?
+  studentProfile  StudentProfile?
+
+  posts         Post[]      @relation("PostOwner")
+  postsReviewed Post[]      @relation("PostReviewer")
+  savedPosts    SavedPost[]
+
+  chatsAsUser1        Chat[]      @relation("ChatUser1")
+  chatsAsUser2        Chat[]      @relation("ChatUser2")
+  topicsStarted       ChatTopic[]
+  sentMessages        Message[]   @relation("MessageSender")
+  receivedMessages    Message[]   @relation("MessageReceiver")
+  reviewsWritten      Review[]    @relation("ReviewReviewer")
+  reviewsReceived     Review[]    @relation("ReviewReviewee")
   tenanciesAsLandlord Tenancy[]   @relation("TenancyLandlord")
   tenanciesAsStudent  Tenancy[]   @relation("TenancyStudent")
-  settleProfile       SettleProfile?
-  checklistItems      ChecklistItem[]
-  serviceOffers       ServiceOffer[]
-  providerProfile     ProviderProfile?
+
+  reportsFiled    Report[]      @relation("ReportReporter")
+  reportsReceived Report[]      @relation("ReportReported")
+  reportsHandled  Report[]      @relation("ReportHandler")
+  adminActions    AdminAction[] @relation("AdminActionAdmin")
+  actionsAboutMe  AdminAction[] @relation("AdminActionTarget")
+
+  settleProfile  SettleProfile?
+  checklistItems ChecklistItem[]
 }
 
-// A marketplace item for sale (lists in lib/marketOptions.js)
-model ListingItem {
-  id          Int      @id @default(autoincrement())
-  owner_id    Int
-  owner       User     @relation(fields: [owner_id], references: [id], onDelete: Cascade)
-  title       String   @db.VarChar(255)
-  description String?
-  price       Decimal  @db.Decimal(10, 2)
-  photo       String?  @db.VarChar(500) // the cover: always the first of `photos` (kept for lists and chats)
-  date        DateTime @default(now()) // when it was posted
+// What a member (non-student) uses Sidro for. Each use is approved on its own, so
+// someone can be approved to rent out places and still wait for services.
+// Replaces User.landlord_status and ProviderProfile.status.
+model MemberUse {
+  user_id       Int
+  user          User      @relation("MemberUseOwner", fields: [user_id], references: [id], onDelete: Cascade)
+  use           String    @db.VarChar(10) // housing | services
+  status        String    @default("waiting") @db.VarChar(10) // waiting | approved | rejected
+  reject_reason String?   @db.VarChar(500) // shown to the person
+  reviewed_at   DateTime?
+  reviewed_by   Int?
+  reviewer      User?     @relation("MemberUseReviewer", fields: [reviewed_by], references: [id], onDelete: SetNull)
+  created_at    DateTime  @default(now())
 
-  category           String  @default("other") @db.VarChar(30)    // furniture | books | electronics | kitchen | home | clothing | bikes | sports | music | other
-  condition          String? @db.VarChar(20)                      // new | like_new | good | fair | worn
-  contact_preference String  @default("message") @db.VarChar(20)  // message | message_then_call | message_then_meet
-
-  // Where to pick it up. The exact pin only goes back to the seller; buyers see
-  // the public point (80-200 m off) as a circle, like housing (lib/location.js).
-  city             String? @db.VarChar(100)
-  pickup_area      String? @db.VarChar(120) // e.g. "Študentski dom Koper" or "near FAMNIT"
-  latitude         Float?
-  longitude        Float?
-  public_latitude  Float?
-  public_longitude Float?
-
-  // available | sold. Sold items leave the browse page but stay visible to the
-  // seller, to people who liked them and in the chats that were about them.
-  status  String    @default("available") @db.VarChar(20)
-  sold_at DateTime?
-
-  updated_at DateTime @default(now()) @updatedAt
-
-  reports    Report[]
-  chatTopics ChatTopic[]
-  savedBy    SavedItem[]
-  photos     ItemPhoto[]
-
-  @@index([category])
-  @@index([date])
-  @@index([status])
+  @@id([user_id, use])
+  @@index([status, created_at])
 }
 
-// Photos of a marketplace item (up to 10, same idea as HousingPhoto).
-// position 0 is the cover, copied into ListingItem.photo.
-model ItemPhoto {
-  id         Int         @id @default(autoincrement())
-  item_id    Int
-  item       ListingItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
-  url        String      @db.VarChar(500)
-  position   Int         @default(0) @db.SmallInt
-  created_at DateTime    @default(now())
-
-  @@index([item_id])
+// How someone presents themselves as a service provider. Only the presentation:
+// whether a member may offer services is in MemberUse.
+model ProviderProfile {
+  user_id             Int      @id
+  user                User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  display_name        String?  @db.VarChar(120) // business or professional name; empty = the person's name
+  headline            String?  @db.VarChar(160) // one line under the name
+  about               String?
+  provider_type       String   @default("individual") @db.VarChar(20) // individual | sole_trader | company
+  registration_number String?  @db.VarChar(30) // matična or davčna številka, for businesses
+  website             String?  @db.VarChar(300)
+  city                String?  @db.VarChar(100)
+  languages           String[] @default([])
+  created_at          DateTime @default(now())
+  updated_at          DateTime @default(now()) @updatedAt
 }
-
-// A marketplace item someone liked (same idea as SavedListing for housing)
-model SavedItem {
-  user_id    Int
-  item_id    Int
-  user       User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  item       ListingItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
-  created_at DateTime    @default(now())
-
-  @@id([user_id, item_id])
-}
-
-model Chat {
-  id       Int      @id @default(autoincrement())
-  user1_id Int
-  user2_id Int
-  user1    User     @relation("ChatUser1", fields: [user1_id], references: [id], onDelete: Cascade)
-  user2    User     @relation("ChatUser2", fields: [user2_id], references: [id], onDelete: Cascade)
-  date     DateTime @default(now())
-
-  messages Message[]
-  topics   ChatTopic[]
-}
-
-// What a chat is about: the marketplace item or housing listing someone wrote
-// from ("Message the seller", "Interested?"). One chat between two people can be
-// about several things over time; the chat page shows them next to the messages.
-model ChatTopic {
-  id                 Int             @id @default(autoincrement())
-  chat_id            Int
-  chat               Chat            @relation(fields: [chat_id], references: [id], onDelete: Cascade)
-  market_item_id     Int?
-  market_item        ListingItem?    @relation(fields: [market_item_id], references: [id], onDelete: Cascade)
-  housing_listing_id Int?
-  housing_listing    HousingListing? @relation(fields: [housing_listing_id], references: [id], onDelete: Cascade)
-  service_offer_id   Int?
-  service_offer      ServiceOffer?   @relation(fields: [service_offer_id], references: [id], onDelete: Cascade)
-  started_by         Int             // who wrote from the item / listing / service
-  created_at         DateTime        @default(now())
-
-  @@unique([chat_id, market_item_id])
-  @@unique([chat_id, housing_listing_id])
-  @@unique([chat_id, service_offer_id])
-  @@index([chat_id])
-}
-
-model Message {
-  id          Int      @id @default(autoincrement())
-  chat_id     Int
-  sender_id   Int
-  receiver_id Int
-  chat        Chat     @relation(fields: [chat_id], references: [id], onDelete: Cascade)
-  sender      User     @relation("MessageSender", fields: [sender_id], references: [id], onDelete: Cascade)
-  receiver    User     @relation("MessageReceiver", fields: [receiver_id], references: [id], onDelete: Cascade)
-  content     String
-  sent_at     DateTime @default(now())
-  // When the receiver opened it; empty = unread. New messages are always saved
-  // with read_at empty (see createMessage). The default only exists so that
-  // messages from before this column count as read when the column is added.
-  read_at     DateTime? @default(now())
-
-  @@index([receiver_id, read_at])
-}
-
-model Report {
-  id          Int          @id @default(autoincrement())
-  reporter_id Int
-  reported_id Int
-  item_id     Int?
-  reporter    User         @relation("ReportReporter", fields: [reporter_id], references: [id], onDelete: Cascade)
-  reported    User         @relation("ReportReported", fields: [reported_id], references: [id], onDelete: Cascade)
-  item        ListingItem? @relation(fields: [item_id], references: [id], onDelete: SetNull)
-  description String?
-  date        DateTime     @default(now())
-}
-
-model Review {
-  id          Int      @id @default(autoincrement())
-  reviewer_id Int
-  reviewee_id Int
-  reviewer    User     @relation("ReviewReviewer", fields: [reviewer_id], references: [id], onDelete: Cascade)
-  reviewee    User     @relation("ReviewReviewee", fields: [reviewee_id], references: [id], onDelete: Cascade)
-  rating      Int      @db.SmallInt
-  description String?
-  created_at  DateTime @default(now())
-  updated_at  DateTime @default(now()) @updatedAt
-
-  // One review per person about another person, in any context (leaving another updates it).
-  // marketplace: allowed after a chat. housing: allowed only between a landlord and a confirmed tenant.
-  context            String          @default("marketplace") @db.VarChar(20)
-  tenancy_id         Int?
-  tenancy            Tenancy?        @relation(fields: [tenancy_id], references: [id], onDelete: SetNull)
-  housing_listing_id Int?
-  housing_listing    HousingListing? @relation(fields: [housing_listing_id], references: [id], onDelete: SetNull)
-  listing_title      String?         @db.VarChar(120) // kept even if the listing is deleted later
-
-  @@unique([tenancy_id, reviewer_id])
-  @@unique([reviewer_id, reviewee_id]) // one review per person about another person
-  @@index([reviewee_id])
-  @@index([housing_listing_id])
-}
-
-// People who aren't students (homeowners, agencies, businesses, organizations)
-// leave their details on the landing page so we can contact them.
-model InterestLead {
-  id         Int      @id @default(autoincrement())
-  type       String   @db.VarChar(20)   // homeowner | agency | partner
-  name       String   @db.VarChar(255)
-  email      String   @db.VarChar(255)
-  phone      String?  @db.VarChar(50)
-  city       String?  @db.VarChar(100)
-  message    String?
-  language   String?  @db.VarChar(5)
-  contacted  Boolean  @default(false)
-  created_at DateTime @default(now())
-}
-
-// ---------- Housing ----------
-
-// A room, flat or house for rent. Landlords post "rental" listings; verified
-// students post "sublet" (replace me) or "roommate" (spare room in our flat).
-model HousingListing {
-  id            Int    @id @default(autoincrement())
-  owner_id      Int
-  owner         User   @relation(fields: [owner_id], references: [id], onDelete: Cascade)
-  listing_type  String @db.VarChar(20) // rental | sublet | roommate
-  property_type String @db.VarChar(30) // room_in_flat | room_in_house | shared_room | studio | apartment | house
-
-  title       String  @db.VarChar(120)
-  description String?
-
-  // Money: everything is per person, per month
-  rent_per_person    Decimal  @db.Decimal(10, 2)
-  deposit            Decimal? @db.Decimal(10, 2)
-  utilities_included Boolean  @default(false)
-  utilities_estimate Decimal? @db.Decimal(10, 2)
-
-  // How many students the place is looking for, and how many spots are still free
-  spots_total Int    @db.SmallInt
-  spots_open  Int    @db.SmallInt
-  total_rooms Int?   @db.SmallInt
-  bathrooms   Int?   @db.SmallInt
-  area_m2     Int?
-  furnishing  String @db.VarChar(20) // furnished | semi_furnished | unfurnished
-
-  street        String  @db.VarChar(200)
-  city          String  @db.VarChar(100)
-  postal_code   String? @db.VarChar(10)
-  neighbourhood String? @db.VarChar(100)
-
-  // Map location (see lib/location.js). The exact point is only ever sent to
-  // the owner; maps show the public point, moved 80-200 m from the exact one.
-  latitude         Float?
-  longitude        Float?
-  public_latitude  Float?
-  public_longitude Float?
-  location_source  String? @db.VarChar(10) // pin (owner placed it) | address (found from the address)
-
-  available_from  DateTime  @db.Date
-  available_until DateTime? @db.Date
-  min_stay_months Int?      @db.SmallInt
-
-  // Things international students in Slovenia ask about first
-  address_registration_allowed Boolean @default(false)
-  subsidy_eligible             Boolean @default(false)
-  smoking_allowed              Boolean @default(false)
-  pets_allowed                 Boolean @default(false)
-  amenities                    String[] @default([])
-  languages                    String[] @default([]) // languages the owner speaks
-
-  video_tour_url String? @db.VarChar(500)
-
-  // pending_review | active | paused | filled | archived | rejected
-  status      String    @default("pending_review") @db.VarChar(20)
-  reviewed_at DateTime?
-  created_at  DateTime  @default(now())
-  updated_at  DateTime  @default(now()) @updatedAt
-
-  photos     HousingPhoto[]
-  savedBy    SavedListing[]
-  tenancies  Tenancy[]
-  reviews    Review[]
-  chatTopics ChatTopic[]
-
-  @@index([status, city])
-  @@index([owner_id])
-  @@index([public_latitude, public_longitude])
-}
-
-model HousingPhoto {
-  id         Int            @id @default(autoincrement())
-  listing_id Int
-  listing    HousingListing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
-  url        String         @db.VarChar(500)
-  position   Int            @default(0) @db.SmallInt
-  created_at DateTime       @default(now())
-
-  @@index([listing_id])
-}
-
-// A student's favourites (the heart icon)
-model SavedListing {
-  user_id    Int
-  listing_id Int
-  user       User           @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  listing    HousingListing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
-  created_at DateTime       @default(now())
-
-  @@id([user_id, listing_id])
-}
-
-// ---------- Student profiles ----------
 
 // What a student shares so homeowners know who is contacting them.
 // Name, photo and bio stay on User; this holds the rest.
@@ -359,28 +142,219 @@ model StudentProfile {
   budget_max     Int?
   move_in_date   DateTime? @db.Date
   preferred_city String?   @db.VarChar(100)
-  stay_length    String?   @db.VarChar(10)  // short (up to 6 months) | long (6+) | year (12) | indefinite | negotiable
+  stay_length    String?   @db.VarChar(10) // short (up to 6 months) | long (6+) | year (12) | indefinite | negotiable
   stay_note      String?   @db.VarChar(100) // no longer used (was the "other" note); safe to drop
-  stay_months    Int?      @db.SmallInt     // old number of months, replaced by stay_length (read as a fallback)
+  stay_months    Int?      @db.SmallInt // old number of months, replaced by stay_length (read as a fallback)
 
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
 }
 
-// ---------- Tenancies ----------
+// ---------- Posts: everything people publish ----------
+
+// A desk, a room or a service. Holds what all three have; the rest is in
+// MarketDetails, HousingDetails or ServiceDetails. Always saved together with
+// its details row, in one transaction.
+model Post {
+  id          Int      @id @default(autoincrement())
+  type        String   @db.VarChar(10) // market | housing | service
+  owner_id    Int
+  owner       User     @relation("PostOwner", fields: [owner_id], references: [id], onDelete: Cascade)
+  title       String   @db.VarChar(255)
+  description String?
+  price       Decimal? @db.Decimal(10, 2) // market: the price · housing: rent per person per month · service: see price_type; empty = ask
+  city        String?  @db.VarChar(100)
+
+  // The exact point only goes back to the owner; everyone else gets the public
+  // point, 80-200 m off (lib/location.js). Services don't use it.
+  latitude         Float?
+  longitude        Float?
+  public_latitude  Float?
+  public_longitude Float?
+
+  // waiting  = an admin has to look at it first     live     = everyone sees it
+  // paused   = hidden by the owner                  done     = sold / filled
+  // rejected = not approved, the owner can fix it   removed  = taken down by an admin, the owner can't undo it
+  // archived = put away by the owner
+  status      String    @default("waiting") @db.VarChar(10)
+  admin_note  String?   @db.VarChar(500) // why it was rejected or removed; shown to the owner
+  reviewed_at DateTime?
+  reviewed_by Int?
+  reviewer    User?     @relation("PostReviewer", fields: [reviewed_by], references: [id], onDelete: SetNull)
+  done_at     DateTime? // when it was sold or filled
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @default(now()) @updatedAt
+
+  market  MarketDetails?
+  housing HousingDetails?
+  service ServiceDetails?
+
+  photos       PostPhoto[]
+  savedBy      SavedPost[]
+  chatTopics   ChatTopic[]
+  reports      Report[]
+  tenancies    Tenancy[]
+  reviews      Review[]
+  adminActions AdminAction[]
+
+  @@index([type, status, created_at]) // browse pages, newest first
+  @@index([type, status, city])
+  @@index([status, created_at]) // the admin's "To review" list
+  @@index([owner_id])
+  @@index([public_latitude, public_longitude])
+}
+
+// Only for type = market (choices in lib/marketOptions.js)
+model MarketDetails {
+  post_id            Int     @id
+  post               Post    @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  category           String  @default("other") @db.VarChar(30) // furniture | books | electronics | kitchen | home | clothing | bikes | sports | music | other
+  condition          String? @db.VarChar(20) // new | like_new | good | fair | worn
+  contact_preference String  @default("message") @db.VarChar(20) // message | message_then_call | message_then_meet
+  pickup_area        String? @db.VarChar(120) // e.g. "near FAMNIT"
+
+  @@index([category])
+}
+
+// Only for type = housing. The rent is Post.price.
+model HousingDetails {
+  post_id       Int    @id
+  post          Post   @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  listing_type  String @db.VarChar(20) // rental | sublet | roommate
+  property_type String @db.VarChar(30) // room_in_flat | room_in_house | shared_room | studio | apartment | house
+
+  // Money: everything is per person, per month
+  deposit            Decimal? @db.Decimal(10, 2)
+  utilities_included Boolean  @default(false)
+  utilities_estimate Decimal? @db.Decimal(10, 2)
+
+  // How many students the place is looking for, and how many spots are still free
+  spots_total Int    @db.SmallInt
+  spots_open  Int    @db.SmallInt
+  total_rooms Int?   @db.SmallInt
+  bathrooms   Int?   @db.SmallInt
+  area_m2     Int?
+  furnishing  String @db.VarChar(20) // furnished | semi_furnished | unfurnished
+
+  street        String  @db.VarChar(200)
+  postal_code   String? @db.VarChar(10)
+  neighbourhood String? @db.VarChar(100)
+
+  location_source String? @db.VarChar(10) // pin (owner placed it) | address (found from the address)
+
+  available_from  DateTime  @db.Date
+  available_until DateTime? @db.Date
+  min_stay_months Int?      @db.SmallInt
+
+  // Things international students in Slovenia ask about first
+  address_registration_allowed Boolean  @default(false)
+  subsidy_eligible             Boolean  @default(false)
+  smoking_allowed              Boolean  @default(false)
+  pets_allowed                 Boolean  @default(false)
+  amenities                    String[] @default([])
+  languages                    String[] @default([]) // languages the owner speaks
+
+  video_tour_url String? @db.VarChar(500)
+}
+
+// Only for type = service (choices in lib/serviceRules.js)
+model ServiceDetails {
+  post_id    Int      @id
+  post       Post     @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  category   String   @db.VarChar(30) // certified_translation | translation | tutoring | paperwork | moving | repairs | creative | other
+  price_type String   @default("ask") @db.VarChar(10) // fixed | hourly | per_page | free | ask
+  languages  String[] @default([])
+  online     Boolean  @default(false)
+  badge      String?  @db.VarChar(30) // court_interpreter: an admin checked the register
+
+  @@index([category])
+}
+
+// Photos of any post. The lowest position is the cover.
+model PostPhoto {
+  id         Int      @id @default(autoincrement())
+  post_id    Int
+  post       Post     @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  url        String   @db.VarChar(500)
+  position   Int      @default(0) @db.SmallInt
+  created_at DateTime @default(now())
+
+  @@index([post_id, position])
+}
+
+// The heart, on any post
+model SavedPost {
+  user_id    Int
+  post_id    Int
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  post       Post     @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@id([user_id, post_id])
+  @@index([post_id])
+}
+
+// ---------- Messages ----------
+
+model Chat {
+  id       Int      @id @default(autoincrement())
+  user1_id Int
+  user2_id Int
+  user1    User     @relation("ChatUser1", fields: [user1_id], references: [id], onDelete: Cascade)
+  user2    User     @relation("ChatUser2", fields: [user2_id], references: [id], onDelete: Cascade)
+  date     DateTime @default(now())
+
+  messages Message[]
+  topics   ChatTopic[]
+}
+
+// What a chat is about: the posts someone wrote from. One chat between two people
+// can be about several posts over time.
+model ChatTopic {
+  chat_id    Int
+  post_id    Int
+  chat       Chat     @relation(fields: [chat_id], references: [id], onDelete: Cascade)
+  post       Post     @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  started_by Int // who wrote from the post
+  starter    User     @relation(fields: [started_by], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@id([chat_id, post_id])
+  @@index([post_id])
+}
+
+model Message {
+  id          Int       @id @default(autoincrement())
+  chat_id     Int
+  sender_id   Int
+  receiver_id Int
+  chat        Chat      @relation(fields: [chat_id], references: [id], onDelete: Cascade)
+  sender      User      @relation("MessageSender", fields: [sender_id], references: [id], onDelete: Cascade)
+  receiver    User      @relation("MessageReceiver", fields: [receiver_id], references: [id], onDelete: Cascade)
+  content     String
+  sent_at     DateTime  @default(now())
+  // When the receiver opened it; empty = unread. New messages are always saved
+  // with read_at empty (see createMessage). The default only exists so that
+  // messages from before this column count as read when the column is added.
+  read_at     DateTime? @default(now())
+
+  @@index([receiver_id, read_at])
+}
+
+// ---------- Stays and reviews ----------
 
 // "This student lives / lived at this place." The landlord adds the student,
 // the student confirms. Only a confirmed tenancy lets the two review each other,
 // so housing reviews always come from real tenants and real landlords.
 model Tenancy {
-  id            Int             @id @default(autoincrement())
-  listing_id    Int?
-  listing       HousingListing? @relation(fields: [listing_id], references: [id], onDelete: SetNull)
-  listing_title String          @db.VarChar(120) // kept if the listing is deleted
-  landlord_id   Int
-  landlord      User            @relation("TenancyLandlord", fields: [landlord_id], references: [id], onDelete: Cascade)
-  student_id    Int
-  student       User            @relation("TenancyStudent", fields: [student_id], references: [id], onDelete: Cascade)
+  id          Int    @id @default(autoincrement())
+  post_id     Int?
+  post        Post?  @relation(fields: [post_id], references: [id], onDelete: SetNull)
+  post_title  String @db.VarChar(255) // kept if the post is deleted
+  landlord_id Int
+  landlord    User   @relation("TenancyLandlord", fields: [landlord_id], references: [id], onDelete: Cascade)
+  student_id  Int
+  student     User   @relation("TenancyStudent", fields: [student_id], references: [id], onDelete: Cascade)
 
   // pending | confirmed | declined | ended
   status       String    @default("pending") @db.VarChar(20)
@@ -390,50 +364,119 @@ model Tenancy {
 
   reviews Review[]
 
-  @@unique([listing_id, student_id])
+  @@unique([post_id, student_id])
   @@index([student_id])
   @@index([landlord_id])
 }
 
-// ---------- Settle In ----------
+model Review {
+  id          Int      @id @default(autoincrement())
+  reviewer_id Int
+  reviewee_id Int
+  reviewer    User     @relation("ReviewReviewer", fields: [reviewer_id], references: [id], onDelete: Cascade)
+  reviewee    User     @relation("ReviewReviewee", fields: [reviewee_id], references: [id], onDelete: Cascade)
+  rating      Int      @db.SmallInt
+  description String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @default(now()) @updatedAt
+
+  // One review per person about another person, in any context (leaving another updates it).
+  // marketplace: allowed after a chat. housing: allowed only between a landlord and a confirmed tenant.
+  context    String   @default("marketplace") @db.VarChar(20)
+  tenancy_id Int?
+  tenancy    Tenancy? @relation(fields: [tenancy_id], references: [id], onDelete: SetNull)
+  post_id    Int?
+  post       Post?    @relation(fields: [post_id], references: [id], onDelete: SetNull)
+  post_title String?  @db.VarChar(255) // kept even if the post is deleted later
+
+  @@unique([tenancy_id, reviewer_id])
+  @@unique([reviewer_id, reviewee_id]) // one review per person about another person
+  @@index([reviewee_id])
+  @@index([post_id])
+}
+
+// ---------- Admin ----------
+
+// "Report" on a person or on one of their posts
+model Report {
+  id          Int       @id @default(autoincrement())
+  reporter_id Int
+  reported_id Int
+  post_id     Int? // empty = about the person, not a post
+  reporter    User      @relation("ReportReporter", fields: [reporter_id], references: [id], onDelete: Cascade)
+  reported    User      @relation("ReportReported", fields: [reported_id], references: [id], onDelete: Cascade)
+  post        Post?     @relation(fields: [post_id], references: [id], onDelete: SetNull)
+  description String?
+  status      String    @default("open") @db.VarChar(10) // open | handled | dismissed
+  handled_at  DateTime?
+  handled_by  Int?
+  handler     User?     @relation("ReportHandler", fields: [handled_by], references: [id], onDelete: SetNull)
+  created_at  DateTime  @default(now())
+
+  adminActions AdminAction[]
+
+  @@index([status, created_at])
+  @@index([reported_id])
+}
+
+// The history: one row for everything an admin decides. Only ever added to.
+model AdminAction {
+  id             Int      @id @default(autoincrement())
+  admin_id       Int?
+  action         String   @db.VarChar(30) // approve_post | reject_post | remove_post | approve_housing | reject_housing | approve_services | reject_services | block_user | unblock_user | handle_report | dismiss_report
+  target_user_id Int?
+  post_id        Int?
+  report_id      Int?
+  target_label   String   @db.VarChar(255) // the title or name at that moment, kept if the target is deleted
+  note           String?  @db.VarChar(500) // the reason given
+  created_at     DateTime @default(now())
+  admin          User?    @relation("AdminActionAdmin", fields: [admin_id], references: [id], onDelete: SetNull)
+  target_user    User?    @relation("AdminActionTarget", fields: [target_user_id], references: [id], onDelete: SetNull)
+  post           Post?    @relation(fields: [post_id], references: [id], onDelete: SetNull)
+  report         Report?  @relation(fields: [report_id], references: [id], onDelete: SetNull)
+
+  @@index([created_at])
+}
+
+// ---------- Settle In and the landing page: unchanged ----------
 
 // What a student tells Settle In on their first visit. The checklist is built
 // from it (lib/settleRules.js), and deadlines count from its dates.
 model SettleProfile {
   user_id          Int       @id
   user             User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  passport_country String    @db.VarChar(2)   // ISO code, e.g. "MK"
+  passport_country String    @db.VarChar(2) // ISO code, e.g. "MK"
   city             String    @db.VarChar(100) // where they study
   university       String?   @db.VarChar(150)
   accommodation    String    @default("not_yet") @db.VarChar(20) // dorm | private | not_yet
   arrival_date     DateTime? @db.Date
-  permit_date      DateTime? @db.Date          // when they got the residence permit (asked when they tick that step)
+  permit_date      DateTime? @db.Date // when they got the residence permit (asked when they tick that step)
   created_at       DateTime  @default(now())
   updated_at       DateTime  @default(now()) @updatedAt
 }
 
-// One guide = one step on the checklist. Written in the admin editor
-// (/settle-in/admin), never hard-coded, so it can be kept up to date.
+// One guide = one step on the checklist. Written on the admin page
+// (/admin/content), never hard-coded, so it can be kept up to date.
 model Guide {
-  id              Int       @id @default(autoincrement())
-  slug            String    @unique @db.VarChar(80)  // address: /settle-in/guides/<slug>
-  topic           String    @db.VarChar(20)          // documents | health | money | work | phone | transport | food | housing | everyday
-  phase           String    @db.VarChar(20)          // before | first_week | first_month | later
-  position        Int       @default(0) @db.SmallInt // order inside the phase
-  city            String?   @db.VarChar(100)         // empty = every city
-  applies_to      String[]  @default([])             // all must hold: eu | non_eu | slovenian | dorm | private | not_yet | country:MK
-  depends_on      String[]  @default([])             // slugs of steps that come first
-  deadline_anchor String?   @db.VarChar(20)          // arrival_date | permit_date
-  deadline_days   Int?      @db.SmallInt
-  asks_date       String?   @db.VarChar(20)          // ticking it asks for this date (arrival_date | permit_date)
+  id              Int      @id @default(autoincrement())
+  slug            String   @unique @db.VarChar(80) // address: /settle-in/guides/<slug>
+  topic           String   @db.VarChar(20) // documents | health | money | work | phone | transport | food | housing | everyday
+  phase           String   @db.VarChar(20) // before | first_week | first_month | later
+  position        Int      @default(0) @db.SmallInt // order inside the phase
+  city            String?  @db.VarChar(100) // empty = every city
+  applies_to      String[] @default([]) // all must hold: eu | non_eu | slovenian | dorm | private | not_yet | country:MK
+  depends_on      String[] @default([]) // slugs of steps that come first
+  deadline_anchor String?  @db.VarChar(20) // arrival_date | permit_date
+  deadline_days   Int?     @db.SmallInt
+  asks_date       String?  @db.VarChar(20) // ticking it asks for this date (arrival_date | permit_date)
   // { en: { title, summary, bring[], steps[], cost, time, where { name, address, hours, map_url }, mistakes[] }, sl: {...}, mk: {...} }
   content         Json
-  sources         Json      @default("[]")           // [{ title, url }]
-  last_checked    DateTime  @db.Date
-  status          String    @default("draft") @db.VarChar(10) // draft | live
+  sources         Json     @default("[]") // [{ title, url }]
+  last_checked    DateTime @db.Date
+  status          String   @default("draft") @db.VarChar(10) // draft | live
   updated_by      Int?
-  created_at      DateTime  @default(now())
-  updated_at      DateTime  @default(now()) @updatedAt
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
 
   checklistItems ChecklistItem[]
 
@@ -458,12 +501,12 @@ model ChecklistItem {
 model CostItem {
   id           Int      @id @default(autoincrement())
   city         String?  @db.VarChar(100) // empty = every city
-  category     String   @db.VarChar(20)  // rent | food | transport | phone | extras
-  option       String   @db.VarChar(30)  // e.g. food: boni | cook | mixed
-  low          Int                       // euros per month
+  category     String   @db.VarChar(20) // rent | food | transport | phone | extras
+  option       String   @db.VarChar(30) // e.g. food: boni | cook | mixed
+  low          Int // euros per month
   typical      Int
   high         Int
-  label        Json                      // { en, sl }
+  label        Json // { en, sl }
   source_title String   @db.VarChar(150)
   source_url   String   @db.VarChar(500)
   last_checked DateTime @db.Date
@@ -473,53 +516,17 @@ model CostItem {
   @@unique([city, category, option])
 }
 
-// A service a student offers to other students (Settle In → Services):
-// translation, tutoring, help with paperwork, moving… New offers wait for an
-// admin. A certified translation only goes live with the court_interpreter
-// badge, given after checking the Ministry of Justice register.
-model ServiceOffer {
-  id          Int       @id @default(autoincrement())
-  owner_id    Int
-  owner       User      @relation(fields: [owner_id], references: [id], onDelete: Cascade)
-  category    String    @db.VarChar(30)  // certified_translation | translation | tutoring | paperwork | moving | repairs | creative | other
-  title       String    @db.VarChar(120)
-  description String
-  languages   String[]  @default([])     // language codes, as on the rental profile
-  price_type  String    @default("ask") @db.VarChar(10) // fixed | hourly | per_page | free | ask
-  price       Decimal?  @db.Decimal(10, 2)
-  city        String?   @db.VarChar(100)
-  online      Boolean   @default(false)
-  status      String    @default("pending_review") @db.VarChar(20) // pending_review | active | paused | rejected
-  badge       String?   @db.VarChar(30) // court_interpreter
-  reviewed_at DateTime?
-  created_at  DateTime  @default(now())
-  updated_at  DateTime  @default(now()) @updatedAt
-
-  chatTopics ChatTopic[]
-
-  @@index([status, category])
-  @@index([owner_id])
-}
-
-// How someone presents themselves as a service provider (Services). Members
-// (non-students) need it approved before their services can go live: you
-// check who they are (and the business register for businesses). Students may
-// have one too, just for the headline and the "about" text; theirs needs no approval.
-model ProviderProfile {
-  user_id             Int       @id
-  user                User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  display_name        String?   @db.VarChar(120) // business or professional name; empty = the person's name
-  headline            String?   @db.VarChar(160) // one line under the name
-  about               String?
-  provider_type       String    @default("individual") @db.VarChar(20) // individual | sole_trader | company
-  registration_number String?   @db.VarChar(30)  // matična or davčna številka, for businesses
-  website             String?   @db.VarChar(300)
-  city                String?   @db.VarChar(100)
-  languages           String[]  @default([])
-  status              String    @default("pending") @db.VarChar(20) // pending | approved | rejected
-  reviewed_at         DateTime?
-  created_at          DateTime  @default(now())
-  updated_at          DateTime  @default(now()) @updatedAt
-
-  @@index([status])
+// People who aren't students (homeowners, agencies, businesses, organizations)
+// leave their details on the landing page so we can contact them.
+model InterestLead {
+  id         Int      @id @default(autoincrement())
+  type       String   @db.VarChar(20) // homeowner | agency | partner
+  name       String   @db.VarChar(255)
+  email      String   @db.VarChar(255)
+  phone      String?  @db.VarChar(50)
+  city       String?  @db.VarChar(100)
+  message    String?
+  language   String?  @db.VarChar(5)
+  contacted  Boolean  @default(false)
+  created_at DateTime @default(now())
 }

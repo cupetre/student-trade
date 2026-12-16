@@ -3,12 +3,20 @@
 Where the work stands, so the next session can pick it up. Delete this file once everything below is done
 and `DESIGN.md` is updated.
 
-## Proposed, waiting for Hristijan's yes (16 December 2026)
+## Done on 16 December 2026: shared posts and the admin page
 
-One shared `Post` table for marketplace, housing and services, then an admin page at `/admin`.
-Read `Sidro Data Model.html` (diagram, what moves where, backup, order of work) and `docs/new-data-model.prisma`.
-Nothing of it is built: the app runs on `server/prisma/schema.prisma`. The local database is backed up outside the repo
-(never commit a backup: the repo is public).
+Marketplace, housing and services share one `Post` table, and `/admin` is built (see `CLAUDE.md` → Posts, Admin page;
+`Sidro Data Model.html` has the diagram). The local database was moved with `node scripts/move-to-posts.js`; a backup from right before
+is outside the repo (never commit a backup: the repo is public). Going back = restore that backup **and** the code before this change.
+
+**Any other copy of the database** (another computer) must run `node scripts/move-to-posts.js` before starting this code,
+never `npx prisma db push` first: that would delete everything people posted.
+
+Where the notes below say `landlord_status`, `ProviderProfile.status`, "Editor" or `/api/services/admin/…`, that is how it was before this change.
+
+Left over:
+- Only marketplace items have a Report button. Places, services and profiles need one.
+- Nobody gets an email when they're approved, rejected or blocked; they see it on the site.
 
 ## The decision
 
@@ -21,11 +29,8 @@ open to students, members (professionals) and Sidro itself.
 
 ## First steps on your computer
 
-1. `cd server && npx prisma db push && npx prisma generate` — adds the `ProviderProfile` table.
-2. Optional, to tidy old accounts: `UPDATE "User" SET role = 'member' WHERE role = 'landlord';`
-   (not needed: every check treats both the same).
-3. `cd server && npm test` → 119 tests should pass. `cd client && npm run lint && npm run build`.
-4. Commit this state before starting the next part.
+1. `cd server && node scripts/move-to-posts.js && npx prisma generate`.
+2. `cd server && npm test` → 139 tests should pass. `cd client && npm run lint && npm run build`.
 
 ## Done (server — complete and tested)
 

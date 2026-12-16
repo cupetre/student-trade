@@ -5,9 +5,7 @@ const {
     browseServicesHandler, getServiceHandler, myServices, createServiceHandler, updateServiceHandler,
     changeServiceStatus, deleteServiceHandler, contactProvider,
     getProvider, contactProviderDirect, getMyProviderProfile, saveMyProviderProfile,
-    adminListServices, adminReviewService, adminListProviders, adminReviewProvider,
 } = require('../controllers/serviceController');
-const { requireAdmin } = require('../controllers/settleController');
 const { optionalAuth } = require('../lib/optionalAuth');
 const { createRateLimiter } = require('../lib/rateLimit');
 
@@ -32,12 +30,6 @@ router.get('/profile/me', authenticationToken, getMyProviderProfile);
 router.put('/profile/me', authenticationToken, writeLimiter, saveMyProviderProfile);
 router.get('/providers/:id', publicLimiter, optionalAuth, getProvider);
 router.post('/providers/:id/contact', authenticationToken, writeLimiter, contactProviderDirect);
-
-// Admin: approve providers and services
-router.get('/admin/services', authenticationToken, requireAdmin, adminListServices);
-router.patch('/admin/services/:id', authenticationToken, requireAdmin, adminReviewService);
-router.get('/admin/providers', authenticationToken, requireAdmin, adminListProviders);
-router.patch('/admin/providers/:userId', authenticationToken, requireAdmin, adminReviewProvider);
 
 router.get('/:id', publicLimiter, optionalAuth, getServiceHandler);
 router.post('/', authenticationToken, writeLimiter, createServiceHandler);

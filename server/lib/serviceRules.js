@@ -3,7 +3,8 @@
 // the shape of an offer and a provider as the pages read them. No database here
 // (tests/services.test.js). Who's who: lib/accounts.js.
 
-const { providerKind, isMember, KIND_ROLES } = require('./accounts');
+const { providerKind, isMember, approvedProvider, useStatus, KIND_ROLES } = require('./accounts');
+const { OWNER_NOT_BLOCKED, pageStatus } = require('./posts');
 
 // Not offered on purpose: doing someone's exam, assignment or graded project
 // (tutoring and help are fine), and health services such as massage or
@@ -21,10 +22,8 @@ const CATEGORIES = [
 ];
 const PROVIDER_KINDS = ['sidro', 'student', 'professional'];
 const PROVIDER_TYPES = ['individual', 'sole_trader', 'company'];
-const PROVIDER_STATUSES = ['pending', 'approved', 'rejected'];
 const SORTS = ['newest', 'price_asc', 'price_desc'];
 const PRICE_TYPES = ['fixed', 'hourly', 'per_page', 'free', 'ask'];
-const STATUSES = ['pending_review', 'active', 'paused', 'rejected'];
 const BADGES = ['court_interpreter'];
 // The same codes as the rental profile's languages (client/src/lib/profileOptions.js)
 const LANGUAGES = [
@@ -97,23 +96,26 @@ function readServiceQuery(q = {}) {
 }
 
 // Only providers who may be shown: students and Sidro always, professionals
-// once their provider profile is approved
+// once an admin approved them, nobody who is blocked
 const VISIBLE_OWNER = {
-    OR: [
-        { owner: { role: { in: ['student', 'admin'] } } },
-        { owner: { providerProfile: { status: 'approved' } } },
-    ],
+    owner: {
+        ...OWNER_NOT_BLOCKED.owner,
+        OR: [
+            { role: { in: ['student', 'admin'] } },
+            { uses: { some: { use: 'services', status: 'approved' } } },
+        ],
+    },
 };
 
 // Prisma `where` for the browse page: live offers from visible providers only
 function browseWhere({ category, search, language, city, online, by }) {
-    const and = [{ status: 'active' }, VISIBLE_OWNER];
-    if (by) and.push({ owner: { role: { in: KIND_ROLES[by] } } });
-    if (category) and.push({ category });
-    if (language) and.push({ languages: { has: language } });
-    if (city && online) and.push({ OR: [{ city: { equals: city, mode: 'insensitive' } }, { online: true }] });
+    const and = [{ type: 'service', status: 'live' }, VISIBLE_OWNER];
+    if (by) and.push({ owner: { role: KIND_ROLES[by] } });
+    if (category) and.push({ service: { category } });
+    if (language) and.push({ service: { languages: { has: language } } });
+    if (city && online) and.push({ OR: [{ city: { equals: city, mode: 'insensitive' } }, { service: { online: true } }] });
     else if (city) and.push({ city: { equals: city, mode: 'insensitive' } });
-    else if (online) and.push({ online: true });
+    else if (online) and.push({ service: { online: true } });
     if (search) {
         and.push({ OR: [
             { title: { contains: search, mode: 'insensitive' } },
@@ -128,43 +130,41 @@ function browseWhere({ category, search, language, city, online, by }) {
 function browseOrder(sort) {
     if (sort === 'price_asc') return [{ price: { sort: 'asc', nulls: 'last' } }, { created_at: 'desc' }];
     if (sort === 'price_desc') return [{ price: { sort: 'desc', nulls: 'last' } }, { created_at: 'desc' }];
-    return [{ badge: { sort: 'asc', nulls: 'last' } }, { created_at: 'desc' }];
+    return [{ service: { badge: { sort: 'asc', nulls: 'last' } } }, { created_at: 'desc' }];
 }
 
-// An admin's decision on an offer. A certified translation can only go live
-// with the court interpreter badge: we check the Ministry of Justice register first.
-function reviewDecision(offer, body = {}) {
-    const status = body.status;
-    if (!['active', 'rejected', 'pending_review', 'paused'].includes(status)) fail('Pick approve or reject.', 'status');
+// What has to be true before an admin can put a service live; returns the badge
+// it gets. A certified translation needs the court interpreter badge: we check
+// the Ministry of Justice register first.
+function approvalBadge(offer, body = {}) {
     const badge = body.badge === undefined ? offer.badge : (body.badge || null);
     if (badge && !BADGES.includes(badge)) fail('Unknown badge.', 'badge');
-    if (status === 'active' && offer.category === 'certified_translation' && badge !== 'court_interpreter') {
+    if (offer.category === 'certified_translation' && badge !== 'court_interpreter') {
         fail('Check the register of court interpreters and give the badge first.', 'badge');
     }
-    if (status === 'active' && isMember(offer.owner) && offer.owner.providerProfile?.status !== 'approved') {
-        fail('Approve the provider first (Providers to review).', 'status');
-    }
-    return { status, badge, reviewed_at: new Date() };
+    if (!approvedProvider(offer.owner)) fail('Approve the person for services first.', 'status');
+    return badge || null;
 }
 
 // What an owner may switch to: pause and resume a live offer
 function ownerStatusChange(offer, status) {
-    if (status === 'paused' && offer.status === 'active') return 'paused';
-    if (status === 'active' && offer.status === 'paused') return 'active';
+    if (status === 'paused' && offer.status === 'live') return 'paused';
+    if (status === 'live' && offer.status === 'paused') return 'live';
     return null;
 }
 
 // After the owner edits: a rejected offer goes back to review; a certified
 // translation that changes its languages or category loses its badge and is checked again.
 function statusAfterEdit(offer, data) {
-    if (offer.status === 'rejected') return { status: 'pending_review' };
+    const again = { status: 'waiting', admin_note: null };
+    if (offer.status === 'rejected') return again;
     if (data.category !== offer.category && (data.category === 'certified_translation' || offer.category === 'certified_translation')) {
-        return { status: 'pending_review', badge: null };
+        return { ...again, badge: null };
     }
     if (offer.category === 'certified_translation') {
         const before = [...(offer.languages || [])].sort().join(',');
         const after = [...data.languages].sort().join(',');
-        if (before !== after) return { status: 'pending_review', badge: null };
+        if (before !== after) return { ...again, badge: null };
     }
     return {};
 }
@@ -211,7 +211,10 @@ function toServiceDto(o, { guest = false, viewerId = null, full = false, admin =
     };
     if (full) dto.description = guest ? `${String(o.description).slice(0, 220)}${o.description.length > 220 ? '…' : ''}` : o.description;
     else dto.summary = `${String(o.description).slice(0, 160)}${o.description.length > 160 ? '…' : ''}`;
-    if (own || admin) dto.status = o.status;
+    if (own || admin) {
+        dto.status = pageStatus('service', o.status);
+        if (o.admin_note) dto.admin_note = o.admin_note; // why it wasn't approved, or was taken down
+    }
     return dto;
 }
 
@@ -252,17 +255,15 @@ function validateProviderProfile(body = {}) {
     };
 }
 
-// After a member edits their profile: who they are (name, type, registration
-// number) changing sends an approved or rejected profile back to review.
-// Students' profiles need no review.
+// Whether a member may offer services, after they edit their profile: who they
+// are (name, type, registration number) changing sends an approved member back
+// to review, and so does any edit after a rejection.
+// null for everyone else: students need no review.
 function providerStatusAfterSave(user, existing, data) {
-    if (!isMember(user)) return 'approved';
-    if (!existing) return 'pending';
+    if (!isMember(user)) return null;
     const identityChanged = ['provider_type', 'display_name', 'registration_number']
-        .some((k) => (existing[k] || null) !== (data[k] || null));
-    if (existing.status === 'rejected') return 'pending';
-    if (existing.status === 'approved' && identityChanged) return 'pending';
-    return existing.status;
+        .some((k) => (existing?.[k] || null) !== (data[k] || null));
+    return useStatus(user, 'services') === 'approved' && !identityChanged ? 'approved' : 'waiting';
 }
 
 // A provider's public page: who they are and their live services
@@ -282,9 +283,9 @@ function toProviderDto(user, { guest = false, offers = [], viewerId = null } = {
 }
 
 module.exports = {
-    CATEGORIES, PRICE_TYPES, STATUSES, BADGES, LANGUAGES, MAX_MESSAGE, PAGE_SIZE,
-    PROVIDER_KINDS, PROVIDER_TYPES, PROVIDER_STATUSES, SORTS, VISIBLE_OWNER,
+    CATEGORIES, PRICE_TYPES, BADGES, LANGUAGES, MAX_MESSAGE, PAGE_SIZE,
+    PROVIDER_KINDS, PROVIDER_TYPES, SORTS, VISIBLE_OWNER,
     ServiceInputError, validateServiceInput, readServiceQuery, browseWhere, browseOrder,
-    reviewDecision, ownerStatusChange, statusAfterEdit, serviceMessage, toServiceDto,
+    approvalBadge, ownerStatusChange, statusAfterEdit, serviceMessage, toServiceDto,
     validateProviderProfile, providerStatusAfterSave, toProviderDto, providerDto,
 };

@@ -10,6 +10,7 @@ import { rememberReturn } from '../lib/returnTo';
 import { resolveMediaUrl } from '../lib/media';
 import { useCurrentUser, isMember, hostsPlaces, offersServices, homeFor } from '../lib/useCurrentUser';
 import { useUnreadCount } from '../lib/unread';
+import { useAdminCounts } from '../lib/adminCounts';
 import './AppNav.css';
 
 // The platforms in the switch. Students and guests see all four; member
@@ -61,6 +62,9 @@ const AppNav = ({ action }) => {
     const menuRef = useRef(null);
     const guest = !isLoggedIn();
     const unread = useUnreadCount();
+    const admin = user?.role === 'admin';
+    const counts = useAdminCounts(admin);
+    const waiting = counts.review + counts.reports;
 
     const member = isMember(user);
     const current = platformFor(pathname);
@@ -163,8 +167,14 @@ const AppNav = ({ action }) => {
                                 <div className="appnav-menu" role="menu">
                                     <div className="appnav-menu-head">
                                         <strong>{user?.fullname || t('Your account')}</strong>
-                                        <span>{member ? t('Sidro account') : user?.role === 'admin' ? t('Admin') : t('Student account')}</span>
+                                        <span>{member ? t('Sidro account') : admin ? t('Admin') : t('Student account')}</span>
                                     </div>
+                                    {admin && (
+                                        <Link role="menuitem" to="/admin" className="appnav-menu-admin">
+                                            {t('Admin')}
+                                            {waiting > 0 && <span aria-label={t('{n} waiting', { n: waiting })}>{waiting}</span>}
+                                        </Link>
+                                    )}
                                     <Link role="menuitem" to="/profilepage">{t('My profile')}</Link>
                                     {!member && <Link role="menuitem" to="/profile/student">{t('Rental profile')}</Link>}
                                     {user?.id && <Link role="menuitem" to={`/users/${user.id}`}>{t('How others see me')}</Link>}

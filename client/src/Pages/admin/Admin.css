@@ -1,0 +1,74 @@
+/* The admin page (/admin). Builds on the Settle In pieces (si-card, si-btn, si-field);
+   only what's different lives here, prefix ad-. */
+
+.ad-page { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.ad-page section > h2 { margin: 16px 0 12px; }
+.ad-page > .si-empty { padding: 40px 20px; }
+.ad-page > .si-empty h2 { margin: 0; }
+.ad-page > .si-flash, .ad-page .si-note { margin: 0; }
+.ad-intro { margin: -8px 0 0; color: var(--c-muted); }
+
+.ad-count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--c-attention);
+    color: var(--c-paper);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
+
+.ad-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ad-row { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px 28px; }
+.ad-main, .ad-post { display: flex; flex-direction: column; gap: 8px; min-width: 0; align-items: flex-start; }
+.ad-side { display: flex; flex-direction: column; gap: 12px; }
+.ad-kind, .ad-label { font-size: 13px; font-weight: 600; color: var(--c-muted); }
+.ad-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-weight: 700; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.ad-title a { color: var(--c-ink); font-weight: inherit; text-decoration: none; }
+.ad-title a:hover { color: var(--c-blue); text-decoration: underline; }
+.ad-text { margin: 0; max-height: 12em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: 15px; }
+.ad-said { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.ad-quoted { width: 100%; padding: 14px 16px; background: var(--c-cream); border-radius: var(--radius); }
+.ad-pair { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+
+.ad-photos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ad-photos img { display: block; width: 112px; height: 84px; object-fit: cover; border-radius: var(--radius-sm); background: var(--c-stone-soft); }
+
+.ad-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ad-person > div:last-child { min-width: 0; }
+.ad-person .si-muted { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.ad-person .ad-tag { margin-left: 8px; }
+
+.ad-tag { display: inline-block; padding: 2px 8px; border: 1.5px solid transparent; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ad-tag--waiting { border: 1.5px dashed var(--c-muted); color: var(--c-ink); }
+.ad-tag--good { background: var(--c-blue-light); color: var(--c-ink); }
+.ad-tag--quiet { background: var(--c-stone-soft); color: var(--c-ink); }
+.ad-tag--bad { background: var(--c-attention-soft); color: var(--c-attention-dark); }
+.ad-bad { color: var(--c-attention-dark); font-weight: 700; }
+
+.ad-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ad-reason { display: flex; flex-direction: column; gap: 10px; }
+.ad-reason label { font-weight: 600; font-size: 15px; }
+.ad-close { padding-top: 12px; border-top: 1px solid var(--c-stone-soft); }
+
+.ad-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.ad-search .si-field { flex: 0 1 360px; }
+
+.ad-people, .ad-history { list-style: none; margin: 0; padding: 0; background: var(--c-paper); border: 1px solid var(--c-stone); border-radius: var(--radius); }
+.ad-people li, .ad-history li { display: grid; gap: 4px 20px; padding: 12px 16px; border-top: 1px solid var(--c-stone-soft); }
+.ad-people li:first-child, .ad-history li:first-child { border-top: 0; }
+.ad-people li { grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) 90px 90px; align-items: center; }
+.ad-uses { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.ad-history li { grid-template-columns: 180px minmax(0, 1fr) auto; }
+.ad-history p { margin: 4px 0 0; overflow-wrap: anywhere; }
+
+.ad-pager { display: flex; align-items: center; justify-content: center; gap: 14px; }
+
+@media (max-width: 760px) {
+    .ad-row { grid-template-columns: minmax(0, 1fr); }
+    .ad-people li { grid-template-columns: auto minmax(0, 1fr); }
+    .ad-people li > .ad-person, .ad-people li > .ad-uses { grid-column: 1 / -1; }
+    .ad-history li { grid-template-columns: minmax(0, 1fr); }
+}

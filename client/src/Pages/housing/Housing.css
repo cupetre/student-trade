@@ -639,6 +639,7 @@ a.hs-owner-name:hover { color: var(--hs-brand); text-decoration: underline; }
 .hs-mine-title { display: block; font-weight: 700; color: var(--hs-text); text-decoration: none; margin-bottom: 4px; }
 .hs-mine-title:hover { color: var(--hs-brand); }
 .hs-mine-info p { margin: 0; font-size: 0.88rem; }
+.hs-mine-info .hs-admin-note { margin-top: 4px; color: var(--hs-error); overflow-wrap: anywhere; }
 .hs-mine-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 360px; }
 .hs-confirm { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 700; color: var(--hs-error); }
 

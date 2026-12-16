@@ -9,15 +9,15 @@ const {
     updateListing: updateListingRow,
     setListingStatus,
     deleteListing: deleteListingRow,
-    saveListing,
-    unsaveListing,
 } = require('../models/housingModels.js');
+const { savePost, unsavePost } = require('../models/savedModels.js');
 const { validateListing, toDate } = require('../lib/housingValidation');
 const {
-    LISTING_TYPES, STUDENT_LISTING_TYPES, PROPERTY_TYPES, FURNISHING, STATUSES, OWNER_STATUS_CHANGES, MAX_HOUSING_PHOTOS,
+    LISTING_TYPES, STUDENT_LISTING_TYPES, PROPERTY_TYPES, FURNISHING, OWNER_STATUS_CHANGES, MAX_HOUSING_PHOTOS,
 } = require('../lib/housingOptions');
 const { toId } = require('../lib/parse');
-const { isMember } = require('../lib/accounts');
+const { isMember, isAdmin, hostsPlaces, approvedHost } = require('../lib/accounts');
+const { OWNER_NOT_BLOCKED, REMOVED_MESSAGE, isPublic, pageStatus, storedStatus } = require('../lib/posts');
 const { toHousingDto, toGuestHousingDto, toReviewDto } = require('../lib/dto');
 const { findUserWithProfile } = require('../models/profileModels.js');
 const { openChat, addChatTopic } = require('../models/messageModels.js');
@@ -31,7 +31,7 @@ const { geocodeAddress, GeocoderUnavailable } = require('../lib/geocode');
 const PAGE_SIZE = 24;
 
 // In development, new listings and landlords go live straight away.
-// In production set HOUSING_AUTO_APPROVE=false so you review them first.
+// In production set HOUSING_AUTO_APPROVE=false so you review them first (/admin).
 function autoApprove() {
     return process.env.HOUSING_AUTO_APPROVE === 'true';
 }
@@ -56,10 +56,10 @@ function postingProblem(user, listingType) {
     if (user.role === 'admin') return null;
 
     if (isMember(user)) {
-        if (!user.landlord_status) {
+        if (!hostsPlaces(user)) {
             return { status: 403, error: 'Turn on “Rent out places” in My profile first.' };
         }
-        if (user.landlord_status !== 'approved') {
+        if (!approvedHost(user)) {
             return { status: 403, error: 'Your account is waiting for approval to rent out places. You can post listings once it is approved.' };
         }
         if (listingType !== 'rental') return { status: 400, error: 'Landlord accounts post rental listings.' };
@@ -72,8 +72,10 @@ function postingProblem(user, listingType) {
     return null;
 }
 
+// Only the owner changes a listing. What an admin decides about someone else's
+// goes through /api/admin, where it's written to the history.
 function canManage(user, listing) {
-    return Boolean(user && listing && (user.role === 'admin' || listing.owner_id === user.id));
+    return Boolean(user && listing && listing.owner_id === user.id);
 }
 
 // Where the listing goes on the map: the owner's pin if they placed one,
@@ -124,7 +126,7 @@ async function createListing(req, res) {
             ...data,
             ...(located ? locationFields(located.point, located.source, null) : {}),
             owner_id: user.id,
-            status: live ? 'active' : 'pending_review',
+            status: live ? 'live' : 'waiting',
             reviewed_at: live ? new Date() : null,
         }, photoUrls);
 
@@ -142,36 +144,37 @@ async function createListing(req, res) {
 // ---------- browse ----------
 
 function buildSearch(query) {
-    const where = { status: 'active', spots_open: { gt: 0 } };
+    const housing = { spots_open: { gt: 0 } };
+    const where = { type: 'housing', status: 'live', ...OWNER_NOT_BLOCKED, housing };
 
     const city = typeof query.city === 'string' ? query.city.trim() : '';
     if (city) where.city = { contains: city, mode: 'insensitive' };
 
-    if (LISTING_TYPES.includes(query.listing_type)) where.listing_type = query.listing_type;
+    if (LISTING_TYPES.includes(query.listing_type)) housing.listing_type = query.listing_type;
 
     const types = typeof query.property_type === 'string'
         ? query.property_type.split(',').filter(t => PROPERTY_TYPES.includes(t))
         : [];
-    if (types.length) where.property_type = { in: types };
+    if (types.length) housing.property_type = { in: types };
 
     const maxPrice = Number(query.max_price);
-    if (query.max_price && Number.isFinite(maxPrice) && maxPrice > 0) where.rent_per_person = { lte: maxPrice };
+    if (query.max_price && Number.isFinite(maxPrice) && maxPrice > 0) where.price = { lte: maxPrice };
 
     const minSpots = Number(query.min_spots);
-    if (Number.isInteger(minSpots) && minSpots > 1) where.spots_open = { gte: minSpots };
+    if (Number.isInteger(minSpots) && minSpots > 1) housing.spots_open = { gte: minSpots };
 
-    if (FURNISHING.includes(query.furnishing)) where.furnishing = query.furnishing;
-    if (query.registration === 'true') where.address_registration_allowed = true;
-    if (query.subsidy === 'true') where.subsidy_eligible = true;
+    if (FURNISHING.includes(query.furnishing)) housing.furnishing = query.furnishing;
+    if (query.registration === 'true') housing.address_registration_allowed = true;
+    if (query.subsidy === 'true') housing.subsidy_eligible = true;
 
     const moveIn = toDate(query.move_in);
-    if (moveIn) where.available_from = { lte: moveIn };
+    if (moveIn) housing.available_from = { lte: moveIn };
 
     const sorts = {
         newest: { created_at: 'desc' },
-        price_asc: { rent_per_person: 'asc' },
-        price_desc: { rent_per_person: 'desc' },
-        soonest: { available_from: 'asc' },
+        price_asc: { price: 'asc' },
+        price_desc: { price: 'desc' },
+        soonest: { housing: { available_from: 'asc' } },
     };
     const orderBy = sorts[query.sort] || sorts.newest;
 
@@ -219,7 +222,7 @@ async function getListingPublic(req, res) {
     if (!id) return res.status(400).json({ error: 'Invalid listing' });
     try {
         const listing = await findListing(id, -1);
-        if (!listing || listing.status !== 'active') return res.status(404).json({ error: 'Listing not found' });
+        if (!isPublic(listing)) return res.status(404).json({ error: 'Listing not found' });
         res.json(toGuestHousingDto(listing));
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to load public housing listing');
@@ -236,13 +239,13 @@ async function getListing(req, res) {
         if (!listing) return res.status(404).json({ error: 'Listing not found' });
 
         // Listings that aren't live are only visible to their owner and admins
-        if (listing.status !== 'active') {
+        if (!isPublic(listing)) {
             const user = await findUserForHousing(req.user.id);
-            if (!canManage(user, listing)) return res.status(404).json({ error: 'Listing not found' });
+            if (!canManage(user, listing) && !isAdmin(user)) return res.status(404).json({ error: 'Listing not found' });
         }
         const [ownerRating, listingRating] = await Promise.all([
             ratingSummary({ reviewee_id: listing.owner_id }),
-            ratingSummary({ housing_listing_id: listing.id, reviewee_id: listing.owner_id, context: 'housing' }),
+            ratingSummary({ post_id: listing.id, reviewee_id: listing.owner_id, context: 'housing' }),
         ]);
         const dto = toHousingDto(listing, { viewerId: req.user.id });
         if (dto.owner) dto.owner.rating = ownerRating;
@@ -291,6 +294,8 @@ async function updateListing(req, res) {
         const [existing, user] = await Promise.all([findListingOwnerAndStatus(id), findUserForHousing(req.user.id)]);
         if (!existing || !canManage(user, existing)) return res.status(404).json({ error: 'Listing not found' });
 
+        if (existing.status === 'removed') return res.status(400).json({ error: REMOVED_MESSAGE });
+
         const ownPhotoIds = existing.photos.map(photo => photo.id);
         const removePhotoIds = (Array.isArray(input.remove_photo_ids) ? input.remove_photo_ids : [])
             .map(toId)
@@ -317,11 +322,13 @@ async function updateListing(req, res) {
         }
 
         const startPosition = existing.photos.reduce((max, photo) => Math.max(max, photo.position), -1) + 1;
-        await updateListingRow(id, { ...data, ...location }, { removePhotoIds, newPhotoUrls, startPosition });
+        // Fixing a place that wasn't approved sends it back to be looked at again
+        const again = existing.status === 'rejected' ? { status: 'waiting', admin_note: null } : {};
+        await updateListingRow(id, { ...data, ...location, ...again }, { removePhotoIds, newPhotoUrls, startPosition });
 
         const updated = await findListing(id, req.user.id);
         req.log.info({ listingId: id }, 'housing listing updated');
-        res.json({ message: 'Listing updated', listing: toHousingDto(updated, { viewerId: req.user.id }) });
+        res.json({ message: again.status ? 'Thanks! Your listing will go live after a quick review.' : 'Listing updated', listing: toHousingDto(updated, { viewerId: req.user.id }) });
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to update housing listing');
         res.status(500).json({ error: 'Could not update the listing. Please try again.' });
@@ -330,24 +337,22 @@ async function updateListing(req, res) {
 
 async function changeStatus(req, res) {
     const id = toId(req.params.id);
-    const status = req.body && req.body.status;
+    const status = storedStatus('housing', req.body && req.body.status);
     if (!id) return res.status(400).json({ error: 'Invalid listing' });
-    if (!STATUSES.includes(status)) return res.status(400).json({ error: 'Unknown status' });
+    if (!status) return res.status(400).json({ error: 'Unknown status' });
 
     try {
         const [existing, user] = await Promise.all([findListingOwnerAndStatus(id), findUserForHousing(req.user.id)]);
         if (!existing || !canManage(user, existing)) return res.status(404).json({ error: 'Listing not found' });
 
-        const isAdmin = user.role === 'admin';
-        const allowed = OWNER_STATUS_CHANGES[existing.status] || [];
-        if (!isAdmin && !allowed.includes(status)) {
-            return res.status(400).json({ error: `This listing can't be changed from "${existing.status}" to "${status}".` });
+        const word = pageStatus('housing', status);
+        if (!(OWNER_STATUS_CHANGES[existing.status] || []).includes(status)) {
+            return res.status(400).json({ error: `This listing can't be changed from "${pageStatus('housing', existing.status)}" to "${word}".` });
         }
 
-        const extra = isAdmin && (status === 'active' || status === 'rejected') ? { reviewed_at: new Date() } : {};
-        await setListingStatus(id, status, extra);
+        await setListingStatus(id, status);
         req.log.info({ listingId: id, from: existing.status, to: status }, 'housing listing status changed');
-        res.json({ message: 'Status updated', status });
+        res.json({ message: 'Status updated', status: word });
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to change housing status');
         res.status(500).json({ error: 'Could not change the status' });
@@ -379,8 +384,8 @@ async function save(req, res) {
 
     try {
         const listing = await findListingOwnerAndStatus(id);
-        if (!listing || listing.status !== 'active') return res.status(404).json({ error: 'Listing not found' });
-        await saveListing(req.user.id, id);
+        if (!isPublic(listing)) return res.status(404).json({ error: 'Listing not found' });
+        await savePost(req.user.id, id);
         res.json({ saved: true });
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to save housing listing');
@@ -393,7 +398,7 @@ async function unsave(req, res) {
     if (!id) return res.status(400).json({ error: 'Invalid listing' });
 
     try {
-        await unsaveListing(req.user.id, id);
+        await unsavePost(req.user.id, id);
         res.json({ saved: false });
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to unsave housing listing');
@@ -411,7 +416,7 @@ async function contactOwner(req, res) {
 
     try {
         const [listing, me] = await Promise.all([findListingOwnerAndStatus(id), findUserWithProfile(req.user.id)]);
-        if (!listing || listing.status !== 'active') return res.status(404).json({ error: 'Listing not found' });
+        if (!isPublic(listing)) return res.status(404).json({ error: 'Listing not found' });
         if (!me) return res.status(401).json({ error: 'Please log in again' });
         if (listing.owner_id === me.id) return res.status(400).json({ error: 'This is your own listing' });
 
@@ -432,7 +437,7 @@ async function contactOwner(req, res) {
         const text = interestMessage(interest.value, listing);
 
         const chatId = await openChat({ user1_id: me.id, user2_id: listing.owner_id });
-        await addChatTopic({ chat_id: chatId, housing_listing_id: listing.id, started_by: me.id });
+        await addChatTopic({ chat_id: chatId, post_id: listing.id, started_by: me.id });
         if (text) {
             const { message, receiverId } = await sendChatMessage({ chatId, senderId: me.id, content: text });
             if (req.io) req.io.to(userRoom(receiverId)).emit('new_message', message);

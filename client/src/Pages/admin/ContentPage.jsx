@@ -1,14 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
-import SettleLayout from './SettleLayout.jsx';
-import { PHASES, TOPICS, formatDay, todayIso } from './settleShared';
-import { SERVICE_CATEGORIES, SERVICE_STATUS, PROVIDER_TYPE_TAGS, PROVIDER_STATUS, servicePrice } from '../services/serviceOptions';
+import { Link } from 'react-router-dom';
+import AdminLayout from './AdminLayout.jsx';
+import { PHASES, TOPICS, formatDay, todayIso } from '../settle/settleShared';
 import { apiRequest } from '../../lib/api';
 import { useT } from '../../lib/i18n';
-import { useCurrentUser } from '../../lib/useCurrentUser';
 
 /*
-  Settle In → Editor (/settle-in/admin). Admins only.
+  Admin › Content (/admin/content): the Settle In guides and cost numbers.
   Guides are the checklist steps: write them here, keep them checked, set
   them live. Cost numbers feed the calculator; each one needs a source.
   The editor is for us, so it stays in English.
@@ -225,134 +223,22 @@ function CostEditor({ item, onDone }) {
     );
 }
 
-const REGISTER_URL = 'https://www.gov.si/podrocja/pravna-drzava-in-pravosodje/pravosodni-sistem/imenik-sodnih-tolmacev/';
-const en = Object.assign((s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (_, k) => vars[k]) : s), { lang: 'en' });
-
-// One service waiting for a decision (or already decided). A certified
-// translation needs the "checked in the register" tick before approving.
-function ServiceReviewRow({ s, onDone }) {
-    const [checked, setChecked] = useState(s.badge === 'court_interpreter');
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const certified = s.category === 'certified_translation';
-
-    const decide = async (status) => {
-        setBusy(true);
-        setError('');
-        const body = { status, ...(certified ? { badge: checked ? 'court_interpreter' : null } : {}) };
-        const { ok, data } = await apiRequest(`/api/services/admin/services/${s.id}`, { method: 'PATCH', body });
-        setBusy(false);
-        if (!ok) { setError(data.error); return; }
-        onDone(status === 'active' ? `Approved “${s.title}”.` : status === 'rejected' ? `Rejected “${s.title}”.` : 'Saved.');
-    };
-
-    return (
-        <li className="si-card si-review">
-            <div className="si-review-main">
-                <span className="si-guide-card-meta">{SERVICE_CATEGORIES[s.category]} · {s.languages.join(', ')}</span>
-                <Link to={`/services/${s.id}`} className="si-step-title">{s.title}</Link>
-                <span className="si-muted">{s.provider?.fullname} · {s.provider_email} · {servicePrice(s, en)}{s.city ? ` · ${s.city}` : ''}{s.online ? ' · Online' : ''}</span>
-                {s.provider?.kind === 'professional' && s.provider_status !== 'approved' && (
-                    <span className="si-muted">Professional: provider profile {PROVIDER_STATUS[s.provider_status || 'pending'].toLowerCase()}. Their services only show once the profile is approved.</span>
-                )}
-                <p className="si-review-desc">{s.description}</p>
-                {certified && (
-                    <label className="si-check">
-                        <input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />
-                        <span>I found this person in the <a href={REGISTER_URL} target="_blank" rel="noopener noreferrer">register of court interpreters</a> for these languages</span>
-                    </label>
-                )}
-                {error && <p className="si-error" role="alert">{error}</p>}
-            </div>
-            <div className="si-review-side">
-                <span className={`si-status si-status--${s.status}`}>{SERVICE_STATUS[s.status]}</span>
-                {s.status !== 'active' && <button type="button" className="si-btn si-btn--small" disabled={busy || (certified && !checked)} onClick={() => decide('active')}>Approve</button>}
-                {s.status === 'active' && certified && (s.badge === 'court_interpreter') !== checked && <button type="button" className="si-btn si-btn--small" disabled={busy} onClick={() => decide(checked ? 'active' : 'pending_review')}>Save badge</button>}
-                {s.status !== 'rejected' && <button type="button" className="si-linkbtn si-linkbtn--danger" disabled={busy} onClick={() => decide('rejected')}>Reject</button>}
-            </div>
-        </li>
-    );
-}
-
-// The business register (AJPES), to look up a sole trader's or company's
-// registration or tax number before approving them
-const BUSINESS_REGISTER_URL = 'https://www.ajpes.si/prs/';
-
-// A member who wants to offer services: who they say they are. Check the
-// business in the register (sole traders and companies) and approve once.
-function ProviderReviewRow({ p, onDone }) {
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const business = p.provider_type !== 'individual';
-    const empty = !p.display_name && !p.headline && !p.about;
-
-    const decide = async (status) => {
-        setBusy(true);
-        setError('');
-        const { ok, data } = await apiRequest(`/api/services/admin/providers/${p.user_id}`, { method: 'PATCH', body: { status } });
-        setBusy(false);
-        if (!ok) { setError(data.error); return; }
-        const name = p.display_name || p.fullname;
-        onDone(status === 'approved' ? `Approved ${name} as a provider.` : status === 'rejected' ? `Rejected ${name} as a provider.` : 'Saved.');
-    };
-
-    return (
-        <li className="si-card si-review">
-            <div className="si-review-main">
-                <span className="si-guide-card-meta">{PROVIDER_TYPE_TAGS[p.provider_type] || p.provider_type}{p.city ? ` · ${p.city}` : ''}</span>
-                <span className="si-step-title">{p.display_name || p.fullname}</span>
-                <span className="si-muted">
-                    {p.display_name && p.display_name !== p.fullname ? `${p.fullname} · ` : ''}{p.email}{p.email_verified ? '' : ' (email not confirmed)'}{p.phone ? ` · ${p.phone}` : ''}
-                </span>
-                {business && (
-                    <span>
-                        Registration or tax number: <strong>{p.registration_number || 'missing'}</strong>
-                        {' · '}<a href={BUSINESS_REGISTER_URL} target="_blank" rel="noopener noreferrer">Look it up in the business register</a>
-                    </span>
-                )}
-                {p.website && <a href={p.website} target="_blank" rel="noopener noreferrer nofollow">{p.website}</a>}
-                {p.headline && <strong>{p.headline}</strong>}
-                {p.about && <p className="si-review-desc">{p.about}</p>}
-                {empty && <p className="si-muted">They haven’t filled in their provider profile yet.</p>}
-                {error && <p className="si-error" role="alert">{error}</p>}
-            </div>
-            <div className="si-review-side">
-                <span className={`sv-pstatus sv-pstatus--${p.status}`}>{PROVIDER_STATUS[p.status]}</span>
-                {p.status !== 'approved' && <button type="button" className="si-btn si-btn--small" disabled={busy || empty || (business && !p.registration_number)} onClick={() => decide('approved')}>Approve</button>}
-                {p.status !== 'rejected' && <button type="button" className="si-linkbtn si-linkbtn--danger" disabled={busy} onClick={() => decide('rejected')}>Reject</button>}
-            </div>
-        </li>
-    );
-}
-
-const SettleAdminPage = () => {
-    const { user, loading } = useCurrentUser();
+// Content (/admin/content)
+const ContentPage = () => {
     const [guides, setGuides] = useState(null);
     const [costs, setCosts] = useState(null);
-    const [services, setServices] = useState(null);
-    const [providers, setProviders] = useState(null);
-    const [showDecided, setShowDecided] = useState(false);
-    const [showDecidedProviders, setShowDecidedProviders] = useState(false);
     const [editing, setEditing] = useState(null);   // { kind: 'guide' | 'cost', item }
     const [flash, setFlash] = useState('');
     const [error, setError] = useState('');
 
     const load = useCallback(async () => {
-        const [g, c, s, p] = await Promise.all([
-            apiRequest('/api/settle/admin/guides'), apiRequest('/api/settle/admin/costs'),
-            apiRequest('/api/services/admin/services'), apiRequest('/api/services/admin/providers'),
-        ]);
+        const [g, c] = await Promise.all([apiRequest('/api/settle/admin/guides'), apiRequest('/api/settle/admin/costs')]);
         if (!g.ok) setError(g.data.error);
         setGuides(g.ok ? g.data.guides : []);
         setCosts(c.ok ? c.data.items : []);
-        setServices(s.ok ? s.data.services : []);
-        setProviders(p.ok ? p.data.providers : []);
     }, []);
 
-    useEffect(() => { if (user?.role === 'admin') load(); }, [user, load]);
-
-    if (loading) return null;
-    if (user?.role !== 'admin') return <Navigate to="/settle-in" replace />;
+    useEffect(() => { load(); }, [load]);
 
     const done = (message) => {
         setEditing(null);
@@ -364,49 +250,18 @@ const SettleAdminPage = () => {
         if (ok) { setFlash('Number deleted.'); load(); } else setError(data.error);
     };
 
-    if (editing?.kind === 'guide') return <SettleLayout wide><GuideEditor guide={editing.item} onDone={done} /></SettleLayout>;
-    if (editing?.kind === 'cost') return <SettleLayout wide><CostEditor item={editing.item} onDone={done} /></SettleLayout>;
+    if (editing?.kind === 'guide') return <AdminLayout><GuideEditor guide={editing.item} onDone={done} /></AdminLayout>;
+    if (editing?.kind === 'cost') return <AdminLayout><CostEditor item={editing.item} onDone={done} /></AdminLayout>;
 
     return (
-        <SettleLayout wide>
+        <AdminLayout>
             <div className="si-admin">
                 <div className="si-editor-head">
-                    <h1>Settle In editor</h1>
+                    <h1>Guides and cost numbers</h1>
                     <button type="button" className="si-btn" onClick={() => setEditing({ kind: 'guide', item: null })}>New guide</button>
                 </div>
                 {flash && <p className="si-flash" role="status">{flash}</p>}
                 {error && <p className="si-error" role="alert">{error}</p>}
-
-                <section>
-                    <div className="si-editor-head">
-                        <h2>Providers to review{providers ? ` (${providers.filter(p => p.status === 'pending').length})` : ''}</h2>
-                        <label className="si-check"><input type="checkbox" checked={showDecidedProviders} onChange={e => setShowDecidedProviders(e.target.checked)} /> Show approved and rejected too</label>
-                    </div>
-                    <p className="si-muted">Members (not students) who want to offer services. Approve once; their services still need approving one by one.</p>
-                    {providers === null ? <p className="si-muted">Loading…</p> : (
-                        <ul className="si-review-list">
-                            {providers.filter(p => showDecidedProviders || p.status === 'pending').map(p => (
-                                <ProviderReviewRow key={`${p.user_id}-${p.status}`} p={p} onDone={(m) => { setFlash(m); load(); }} />
-                            ))}
-                            {!showDecidedProviders && !providers.some(p => p.status === 'pending') && <li className="si-muted">Nothing waiting.</li>}
-                        </ul>
-                    )}
-                </section>
-
-                <section>
-                    <div className="si-editor-head">
-                        <h2>Services to review{services ? ` (${services.filter(s => s.status === 'pending_review').length})` : ''}</h2>
-                        <label className="si-check"><input type="checkbox" checked={showDecided} onChange={e => setShowDecided(e.target.checked)} /> Show approved and rejected too</label>
-                    </div>
-                    {services === null ? <p className="si-muted">Loading…</p> : (
-                        <ul className="si-review-list">
-                            {services.filter(s => showDecided || s.status === 'pending_review').map(s => (
-                                <ServiceReviewRow key={`${s.id}-${s.status}-${s.badge}`} s={s} onDone={(m) => { setFlash(m); load(); }} />
-                            ))}
-                            {!showDecided && !services.some(s => s.status === 'pending_review') && <li className="si-muted">Nothing waiting.</li>}
-                        </ul>
-                    )}
-                </section>
 
                 <section>
                     <h2>Guides</h2>
@@ -462,8 +317,8 @@ const SettleAdminPage = () => {
                     )}
                 </section>
             </div>
-        </SettleLayout>
+        </AdminLayout>
     );
 };
 
-export default SettleAdminPage;
+export default ContentPage;

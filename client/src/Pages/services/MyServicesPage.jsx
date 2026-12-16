@@ -6,11 +6,13 @@ import { InterpreterBadge } from './ServiceBits.jsx';
 import { SERVICE_CATEGORIES, SERVICE_STATUS, PROVIDER_STATUS, servicePrice } from './serviceOptions';
 import { apiRequest } from '../../lib/api';
 import { useT } from '../../lib/i18n';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 
 // Where a member stands as a provider, on top of My services. Students and
 // Sidro need no approval, so they don't see it.
 function ProviderStatus({ status }) {
     const t = useT();
+    const { user } = useCurrentUser();
     const say = {
         pending: t('Your provider profile is waiting for approval. Fill it in if you haven’t yet: your services show to students once it’s approved.'),
         approved: t('Your provider profile is approved. New services are still checked one by one.'),
@@ -32,6 +34,7 @@ function ProviderStatus({ status }) {
             <div>
                 <span className={`sv-pstatus sv-pstatus--${status}`}>{t(PROVIDER_STATUS[status])}</span>
                 <p>{say[status]}</p>
+                {status === 'rejected' && user?.provider_reason && <p>{t('Reason: {reason}', { reason: user.provider_reason })}</p>}
             </div>
             <Link to="/services/profile" className={status === 'rejected' ? 'si-btn si-btn--small' : 'si-link'}>
                 {status === 'rejected' ? t('Update your profile') : t('Provider profile')}
@@ -83,11 +86,12 @@ const MyServicesPage = () => {
                                 <span className="sv-card-cat"><ServiceIcon category={s.category} />{t(SERVICE_CATEGORIES[s.category] || 'Other')}</span>
                                 <Link to={`/services/${s.id}`} className="si-step-title">{s.title}</Link>
                                 <span className="si-muted">{servicePrice(s, t)}{s.city ? ` · ${s.city}` : ''}{s.online ? ` · ${t('Online')}` : ''}</span>
+                                {s.admin_note && <span className="si-error">{t('Reason: {reason}', { reason: s.admin_note })}</span>}
                             </div>
                             <div className="si-my-side">
                                 {s.badge === 'court_interpreter' && <InterpreterBadge />}
                                 <span className={`si-status si-status--${s.status}`}>{t(SERVICE_STATUS[s.status])}</span>
-                                <Link to={`/services/${s.id}/edit`} className="si-link">{t('Edit')}</Link>
+                                {s.status !== 'removed' && <Link to={`/services/${s.id}/edit`} className="si-link">{t('Edit')}</Link>}
                             </div>
                         </li>
                     ))}

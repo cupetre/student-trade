@@ -13,25 +13,26 @@ const { readReviewInput } = require('./rrController');
 const { personDto, toReviewDto } = require('../lib/dto');
 const { nextTenancyState, reviewTarget } = require('../lib/tenancyRules');
 const { toId } = require('../lib/parse');
+const { pageStatus } = require('../lib/posts');
 
 function tenancyDto(t, viewerId) {
     const myReview = (t.reviews || []).find(r => r.reviewer_id === viewerId);
     return {
         id: t.id,
         status: t.status,
-        listing_id: t.listing_id,
-        listing_title: t.listing_title,
+        listing_id: t.post_id,
+        listing_title: t.post_title,
         created_at: t.created_at,
         confirmed_at: t.confirmed_at,
         ended_at: t.ended_at,
         student: t.student ? personDto(t.student) : undefined,
         landlord: t.landlord ? personDto(t.landlord) : undefined,
-        listing: t.listing ? {
-            id: t.listing.id,
-            title: t.listing.title,
-            city: t.listing.city,
-            status: t.listing.status,
-            photo: t.listing.photos?.[0]?.url || null,
+        listing: t.post ? {
+            id: t.post.id,
+            title: t.post.title,
+            city: t.post.city,
+            status: pageStatus('housing', t.post.status),
+            photo: t.post.photos?.[0]?.url || null,
         } : undefined,
         my_review: myReview ? toReviewDto(myReview) : null,
         can_review: t.status === 'confirmed' || t.status === 'ended',
@@ -45,7 +46,7 @@ async function ownedListing(req, res) {
         return null;
     }
     const [listing, user] = await Promise.all([findListingOwnerAndStatus(id), findUserForHousing(req.user.id)]);
-    const allowed = listing && user && (listing.owner_id === user.id || user.role === 'admin');
+    const allowed = listing && user && listing.owner_id === user.id;
     if (!allowed) {
         res.status(404).json({ error: 'Listing not found' });
         return null;
@@ -101,11 +102,11 @@ async function addTenant(req, res) {
         let tenancy;
         if (existing) {
             if (existing.status !== 'declined') return res.status(409).json({ error: 'This person is already added to this place.' });
-            tenancy = await updateTenancy(existing.id, { status: 'pending', listing_title: title, confirmed_at: null, ended_at: null });
+            tenancy = await updateTenancy(existing.id, { status: 'pending', post_title: title, confirmed_at: null, ended_at: null });
         } else {
             tenancy = await createTenancy({
-                listing_id: listing.id,
-                listing_title: title,
+                post_id: listing.id,
+                post_title: title,
                 landlord_id: listing.owner_id,
                 student_id: studentId,
             });

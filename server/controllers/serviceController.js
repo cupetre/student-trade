@@ -5,11 +5,12 @@
 const models = require('../models/serviceModels');
 const {
     ServiceInputError, validateServiceInput, readServiceQuery, browseWhere, browseOrder,
-    reviewDecision, ownerStatusChange, statusAfterEdit, serviceMessage, toServiceDto,
-    validateProviderProfile, providerStatusAfterSave, toProviderDto, PROVIDER_STATUSES,
+    ownerStatusChange, statusAfterEdit, serviceMessage, toServiceDto,
+    validateProviderProfile, providerStatusAfterSave, toProviderDto,
     PAGE_SIZE, MAX_MESSAGE,
 } = require('../lib/serviceRules');
-const { isMember, isAdmin, isStudent } = require('../lib/accounts');
+const { isMember, isAdmin, isStudent, useStatus, approvedProvider, pageUseStatus } = require('../lib/accounts');
+const { REMOVED_MESSAGE, isPublic, storedStatus } = require('../lib/posts');
 const { openChat, addChatTopic } = require('../models/messageModels');
 const { sendChatMessage, userRoom } = require('../services/messageService');
 const { toId } = require('../lib/parse');
@@ -26,8 +27,15 @@ function inputError(res, err) {
 
 // A live service everyone may see: members' services only once they're approved providers
 function publiclyVisible(offer) {
-    if (!offer || offer.status !== 'active') return false;
-    return !isMember(offer.owner) || offer.owner.providerProfile?.status === 'approved';
+    return isPublic(offer) && approvedProvider(offer.owner);
+}
+
+// Whether someone may offer services, as the pages read it: a member's approval
+// (pending / approved / rejected); students need none, so theirs is approved
+// as soon as they wrote a profile
+function providerStatus(user, profile) {
+    if (isMember(user)) return pageUseStatus(useStatus(user, 'services'));
+    return profile ? 'approved' : null;
 }
 
 // GET /api/services (guests too: students' names hidden)
@@ -84,7 +92,7 @@ async function myServices(req, res) {
         ]);
         res.json({
             services: offers.map((o) => toServiceDto(o, { viewerId: req.user.id })),
-            provider_status: profile ? profile.status : null,
+            provider_status: providerStatus(user, profile),
             needs_approval: isMember(user),
         });
     } catch (err) {
@@ -99,7 +107,7 @@ function offeringProblem(user) {
     if (!user) return 'Account not found';
     if (isStudent(user) || isAdmin(user)) return null;
     if (!isMember(user)) return 'This account can’t offer services.';
-    const status = user.providerProfile?.status;
+    const status = useStatus(user, 'services');
     if (!status) return 'Turn on “Offer services” first: fill in your provider profile.';
     if (status === 'rejected') return 'Your provider profile wasn’t approved. Update it and it will be checked again.';
     return null;
@@ -115,7 +123,7 @@ async function createServiceHandler(req, res) {
         if (await models.countMyOpenServices(req.user.id) >= MAX_OPEN_OFFERS) {
             return res.status(400).json({ error: `You can have up to ${MAX_OPEN_OFFERS} services at once.` });
         }
-        const offer = await models.createService(req.user.id, { ...data, status: 'pending_review' });
+        const offer = await models.createService(req.user.id, { ...data, status: 'waiting' });
         req.log.info({ serviceId: offer.id, category: offer.category }, 'service offered, waiting for review');
         res.status(201).json({ service: toServiceDto(offer, { viewerId: req.user.id, full: true }) });
     } catch (err) {
@@ -140,6 +148,7 @@ async function updateServiceHandler(req, res) {
     try {
         const offer = await ownOffer(req, res);
         if (!offer) return;
+        if (offer.status === 'removed') return res.status(400).json({ error: REMOVED_MESSAGE });
         const saved = await models.updateService(offer.id, { ...data, ...statusAfterEdit(offer, data) });
         res.json({ service: toServiceDto(saved, { viewerId: req.user.id, full: true }) });
     } catch (err) {
@@ -153,7 +162,7 @@ async function changeServiceStatus(req, res) {
     try {
         const offer = await ownOffer(req, res);
         if (!offer) return;
-        const next = ownerStatusChange(offer, req.body?.status);
+        const next = ownerStatusChange(offer, storedStatus('service', req.body?.status));
         if (!next) return res.status(400).json({ error: 'You can pause a live service, or put a paused one back.' });
         const saved = await models.updateService(offer.id, { status: next });
         res.json({ service: toServiceDto(saved, { viewerId: req.user.id }) });
@@ -176,9 +185,9 @@ async function deleteServiceHandler(req, res) {
 }
 
 // Opens (or finds) the chat with a provider and sends the first message, if any
-async function openChatWith(req, providerId, { serviceOfferId = null, content = '' }) {
+async function openChatWith(req, providerId, { postId = null, content = '' }) {
     const chatId = await openChat({ user1_id: req.user.id, user2_id: providerId });
-    if (serviceOfferId) await addChatTopic({ chat_id: chatId, service_offer_id: serviceOfferId, started_by: req.user.id });
+    if (postId) await addChatTopic({ chat_id: chatId, post_id: postId, started_by: req.user.id });
     if (content) {
         const { message, receiverId } = await sendChatMessage({ chatId, senderId: req.user.id, content });
         if (req.io) req.io.to(userRoom(receiverId)).emit('new_message', message);
@@ -205,7 +214,7 @@ async function contactProvider(req, res) {
         const offer = await models.findService(id);
         if (!publiclyVisible(offer)) return res.status(404).json({ error: 'This service isn’t available.' });
         if (offer.owner_id === req.user.id) return res.status(400).json({ error: 'This is your own service' });
-        const chatId = await openChatWith(req, offer.owner_id, { serviceOfferId: offer.id, content: serviceMessage(offer, text) });
+        const chatId = await openChatWith(req, offer.owner_id, { postId: offer.id, content: serviceMessage(offer, text) });
         req.log.info({ serviceId: id, chatId, sent: Boolean(text) }, 'service contact opened');
         res.json({ chat_id: chatId, sent: Boolean(text) });
     } catch (err) {
@@ -225,8 +234,8 @@ async function getProvider(req, res) {
     try {
         const user = await models.findProvider(id);
         const own = Boolean(req.user && req.user.id === id);
-        const pending = user && isMember(user) && user.providerProfile?.status !== 'approved';
-        if (!user || (pending && !own) || (!req.user && isStudent(user))) return res.status(404).json({ error: 'Provider not found' });
+        const hidden = user && (user.blocked_at || !approvedProvider(user));
+        if (!user || (hidden && !own) || (!req.user && isStudent(user))) return res.status(404).json({ error: 'Provider not found' });
         const offers = await models.listProviderServices(id);
         if (!offers.length && !own) return res.status(404).json({ error: 'Provider not found' });
         res.json({ provider: toProviderDto(user, { guest: !req.user, offers, viewerId: req.user?.id }) });
@@ -254,13 +263,15 @@ async function contactProviderDirect(req, res) {
     }
 }
 
-function myProfileDto(profile, user) {
+// A member who turned on "offer services" has a status before they wrote anything
+function myProfileDto(saved, user, status = providerStatus(user, saved)) {
+    const profile = saved || {};
     return {
-        profile: profile ? {
+        profile: status ? {
             display_name: profile.display_name || '', headline: profile.headline || '', about: profile.about || '',
-            provider_type: profile.provider_type, registration_number: profile.registration_number || '',
+            provider_type: profile.provider_type || 'individual', registration_number: profile.registration_number || '',
             website: profile.website || '', city: profile.city || '', languages: profile.languages || [],
-            status: profile.status,
+            status,
         } : null,
         needs_approval: isMember(user),
     };
@@ -286,93 +297,12 @@ async function saveMyProviderProfile(req, res) {
         const [existing, user] = await Promise.all([models.findMyProviderProfile(req.user.id), models.findUserRole(req.user.id)]);
         if (!user || !(isStudent(user) || isMember(user) || isAdmin(user))) return res.status(403).json({ error: 'This account can’t offer services.' });
         const status = providerStatusAfterSave(user, existing, data);
-        const saved = await models.saveProviderProfile(req.user.id, { ...data, status });
+        const saved = await models.saveProviderProfile(req.user.id, data, status);
         req.log.info({ userId: req.user.id, status }, 'provider profile saved');
-        res.json(myProfileDto(saved, user));
+        res.json(myProfileDto(saved, user, status ? pageUseStatus(status) : 'approved'));
     } catch (err) {
         req.log.error({ err }, 'failed to save provider profile');
         res.status(500).json({ error: 'Could not save your provider profile' });
-    }
-}
-
-// ---------- admin ----------
-
-async function adminListServices(req, res) {
-    try {
-        const offers = await models.listServicesForReview();
-        res.json({
-            services: offers.map((o) => ({
-                ...toServiceDto(o, { viewerId: req.user.id, full: true, admin: true }),
-                provider_email: o.owner?.email || null,
-                provider_status: o.owner?.providerProfile?.status || null,
-            })),
-        });
-    } catch (err) {
-        req.log.error({ err }, 'failed to list services for review');
-        res.status(500).json({ error: 'Could not load the services' });
-    }
-}
-
-// PATCH /api/services/admin/services/:id { status, badge }
-async function adminReviewService(req, res) {
-    const id = toId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'Service not found' });
-    try {
-        const offer = await models.findService(id);
-        if (!offer) return res.status(404).json({ error: 'Service not found' });
-        let decision;
-        try { decision = reviewDecision(offer, req.body); } catch (err) { if (inputError(res, err)) return; throw err; }
-        const saved = await models.updateService(id, decision);
-        req.log.info({ serviceId: id, status: decision.status, badge: decision.badge }, 'service reviewed');
-        res.json({ service: toServiceDto(saved, { viewerId: req.user.id, full: true, admin: true }) });
-    } catch (err) {
-        req.log.error({ err }, 'failed to review service');
-        res.status(500).json({ error: 'Could not save the decision' });
-    }
-}
-
-// Members who want to offer services: who they are, for you to check
-async function adminListProviders(req, res) {
-    try {
-        const rows = await models.listProvidersForReview();
-        res.json({
-            providers: rows.map((p) => ({
-                user_id: p.user_id,
-                fullname: p.user.fullname,
-                email: p.user.email,
-                phone: p.user.phone || null,
-                email_verified: p.user.email_verified,
-                display_name: p.display_name,
-                headline: p.headline,
-                about: p.about,
-                provider_type: p.provider_type,
-                registration_number: p.registration_number,
-                website: p.website,
-                city: p.city,
-                status: p.status,
-                created_at: p.created_at,
-            })),
-        });
-    } catch (err) {
-        req.log.error({ err }, 'failed to list providers');
-        res.status(500).json({ error: 'Could not load the providers' });
-    }
-}
-
-// PATCH /api/services/admin/providers/:userId { status: 'approved' | 'rejected' | 'pending' }
-async function adminReviewProvider(req, res) {
-    const id = toId(req.params.userId);
-    const status = req.body?.status;
-    if (!id) return res.status(404).json({ error: 'Provider not found' });
-    if (!PROVIDER_STATUSES.includes(status)) return res.status(400).json({ error: 'Pick approve or reject.', field: 'status' });
-    try {
-        await models.setProviderStatus(id, status);
-        req.log.info({ providerId: id, status }, 'provider reviewed');
-        res.json({ ok: true, status });
-    } catch (err) {
-        if (err.code === 'P2025') return res.status(404).json({ error: 'Provider not found' });
-        req.log.error({ err }, 'failed to review provider');
-        res.status(500).json({ error: 'Could not save the decision' });
     }
 }
 
@@ -380,6 +310,5 @@ module.exports = {
     browseServicesHandler, getServiceHandler, myServices, createServiceHandler, updateServiceHandler,
     changeServiceStatus, deleteServiceHandler, contactProvider,
     getProvider, contactProviderDirect, getMyProviderProfile, saveMyProviderProfile,
-    adminListServices, adminReviewService, adminListProviders, adminReviewProvider,
     publiclyVisible, offeringProblem, MAX_OPEN_OFFERS,
 };

@@ -1,7 +1,7 @@
 // Loads the first Settle In guides into the database.
 //   node scripts/seed-settle.js          adds guides that don't exist yet
 //   node scripts/seed-settle.js --force  also overwrites existing ones with the seed text
-// After the first run, edit guides in the app (/settle-in/admin) instead.
+// After the first run, edit guides in the app (/admin/content) instead.
 require('dotenv').config({ quiet: true });
 const prisma = require('../lib/prisma');
 const { guides } = require('../db/settleSeed');

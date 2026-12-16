@@ -19,6 +19,11 @@ const PUBLIC_TITLES = [
 ];
 
 const APP_TITLES = [
+    ['/admin/reports', 'Reports'],
+    ['/admin/people', 'People'],
+    ['/admin/content', 'Content'],
+    ['/admin/history', 'History'],
+    ['/admin', 'To review'],
     ['/marketplace/new', 'Sell an item'],
     ['/marketplace/mine', 'My items'],
     ['/marketplace/liked', 'Liked items'],
@@ -26,7 +31,6 @@ const APP_TITLES = [
     ['/housing', 'Housing'],
     ['/settle-in/guides', 'Guides'],
     ['/settle-in/cost', 'Cost of living'],
-    ['/settle-in/admin', 'Editor'],
     ['/services/new', 'Offer a service'],
     ['/services/mine', 'My services'],
     ['/services/profile', 'Provider profile'],

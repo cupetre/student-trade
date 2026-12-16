@@ -222,6 +222,18 @@
 }
 .appnav-menu a:hover,
 .appnav-menu button:hover { background: var(--an-cream); color: var(--an-ink); }
+.appnav-menu a.appnav-menu-admin { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.appnav-menu-admin span {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--an-attention);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
 .appnav-menu-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid #EEE9E0; }
 
 /* SL | EN: in the account menu, and in the bar for visitors without an account */

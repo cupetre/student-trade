@@ -51,8 +51,8 @@ function UsesCard({ me, onChanged }) {
     };
 
     const rows = [
-        { use: 'housing', label: t('Rent out places'), on: hostsPlaces(me), status: me.landlord_status, to: '/housing/mine', open: t('My places') },
-        { use: 'services', label: t('Offer services'), on: offersServices(me), status: me.provider_status, to: '/services/mine', open: t('My services') },
+        { use: 'housing', label: t('Rent out places'), on: hostsPlaces(me), status: me.landlord_status, reason: me.landlord_reason, to: '/housing/mine', open: t('My places') },
+        { use: 'services', label: t('Offer services'), on: offersServices(me), status: me.provider_status, reason: me.provider_reason, to: '/services/mine', open: t('My services') },
     ];
     return (
         <section id="uses" className="mp-card mp-uses" aria-labelledby="mp-uses-title">
@@ -63,6 +63,7 @@ function UsesCard({ me, onChanged }) {
                         <span className="mp-uses-label">
                             <strong>{r.label}</strong>
                             {r.on && <span className={`mp-use-status mp-use-status--${r.status}`}>{t(USE_STATUS[r.status] || 'Waiting for approval')}</span>}
+                            {r.on && r.status === 'rejected' && r.reason && <span className="mp-use-reason">{t('Reason: {reason}', { reason: r.reason })}</span>}
                         </span>
                         {r.on
                             ? <Link to={r.to} className="hs-link-btn">{r.open}</Link>

@@ -27,15 +27,20 @@ import SettleInPage from './Pages/SettleInPage.jsx';
 import GuidesPage from './Pages/settle/GuidesPage.jsx';
 import GuidePage from './Pages/settle/GuidePage.jsx';
 import CostPage from './Pages/settle/CostPage.jsx';
-import SettleAdminPage from './Pages/settle/SettleAdminPage.jsx';
 import ServicesPage from './Pages/services/ServicesPage.jsx';
 import ServicePage from './Pages/services/ServicePage.jsx';
 import ServiceFormPage from './Pages/services/ServiceFormPage.jsx';
 import MyServicesPage from './Pages/services/MyServicesPage.jsx';
 import ProviderProfilePage from './Pages/services/ProviderProfilePage.jsx';
 import ProviderPage from './Pages/services/ProviderPage.jsx';
+import ReviewPage from './Pages/admin/ReviewPage.jsx';
+import ReportsPage from './Pages/admin/ReportsPage.jsx';
+import PeoplePage from './Pages/admin/PeoplePage.jsx';
+import PersonPage from './Pages/admin/PersonPage.jsx';
+import ContentPage from './Pages/admin/ContentPage.jsx';
+import HistoryPage from './Pages/admin/HistoryPage.jsx';
 import LegalPage from './Pages/LegalPage.jsx';
-import { RequireAuth, PublicOnly, HomeSwitch, StudentOnly, SettleServicesRedirect } from './components/RouteGuards.jsx';
+import { RequireAuth, AdminOnly, PublicOnly, HomeSwitch, StudentOnly, SettleServicesRedirect } from './components/RouteGuards.jsx';
 import { installFetchWrapper } from './lib/auth';
 import { appLog } from './lib/logger';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
@@ -66,6 +71,7 @@ const slide = (step, page) => <PageSlide step={step}>{page}</PageSlide>;
 const app = (page) => <PageSlide step={STEP.app}>{page}<AppFooter /></PageSlide>;
 // Messages fills the window and doesn't scroll as a page, so it has no footer
 const appNoFooter = (page) => <PageSlide step={STEP.app}>{page}</PageSlide>;
+const admin = (page) => <RequireAuth><AdminOnly>{app(page)}</AdminOnly></RequireAuth>;
 
 root.render(
   <BrowserRouter>
@@ -90,7 +96,7 @@ root.render(
       <Route path="/settle-in/guides" element={<StudentOnly>{app(<GuidesPage />)}</StudentOnly>} />
       <Route path="/settle-in/guides/:slug" element={<StudentOnly>{app(<GuidePage />)}</StudentOnly>} />
       <Route path="/settle-in/cost" element={<StudentOnly>{app(<CostPage />)}</StudentOnly>} />
-      <Route path="/settle-in/admin" element={<RequireAuth>{app(<SettleAdminPage />)}</RequireAuth>} />
+      <Route path="/settle-in/admin" element={<Navigate to="/admin/content" replace />} />
       {/* Services: open to every account (students, members, Sidro); browsing, a service and a provider's page work for guests too */}
       <Route path="/services" element={app(<ServicesPage />)} />
       <Route path="/services/new" element={<RequireAuth>{app(<ServiceFormPage key="new" />)}</RequireAuth>} />
@@ -119,6 +125,14 @@ root.render(
       {/* Profiles */}
       <Route path="/profile/student" element={<RequireAuth><StudentOnly>{app(<StudentProfilePage />)}</StudentOnly></RequireAuth>} />
       <Route path="/users/:id" element={<RequireAuth>{app(<PublicProfilePage />)}</RequireAuth>} />
+
+      {/* Admin */}
+      <Route path="/admin" element={admin(<ReviewPage />)} />
+      <Route path="/admin/reports" element={admin(<ReportsPage />)} />
+      <Route path="/admin/people" element={admin(<PeoplePage />)} />
+      <Route path="/admin/people/:id" element={admin(<PersonPage />)} />
+      <Route path="/admin/content" element={admin(<ContentPage />)} />
+      <Route path="/admin/history" element={admin(<HistoryPage />)} />
 
       {/* Privacy policy and terms: open to everyone */}
       <Route path="/privacy" element={app(<LegalPage kind="privacy" />)} />

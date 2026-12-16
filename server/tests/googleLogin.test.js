@@ -67,7 +67,6 @@ test('who gets in', () => {
     assert.equal(decideGoogleLogin(google, null, null), 'new');
     assert.equal(decideGoogleLogin(google, { ...member, google_id: 'g-1' }, null), 'login');
     assert.equal(decideGoogleLogin(google, null, member), 'connect');
-    assert.equal(decideGoogleLogin(google, null, { ...member, role: 'landlord' }), 'connect', 'older landlord accounts too');
     assert.equal(decideGoogleLogin(google, null, { ...member, email_verified: false }), 'claim');
     assert.equal(decideGoogleLogin(google, null, { ...member, google_id: 'someone-else' }), 'password');
     assert.equal(decideGoogleLogin({ ...google, ownsInbox: false }, null, member), 'password');
@@ -90,8 +89,7 @@ test('someone new: asked what it is for first, then gets a confirmed member acco
     assert.equal(db.created.email, 'petra@gmail.com', 'the email comes from Google, not from the form');
     assert.equal(db.created.email_verified, true);
     assert.equal(db.created.hashedpassword, null);
-    assert.equal(db.created.landlord_status, null);
-    assert.deepEqual(db.created.providerProfile, { create: { status: 'pending' } });
+    assert.deepEqual(db.created.uses, { create: [{ use: 'services', status: 'waiting' }] });
     assert.equal(jwt.verify(res.body.token, process.env.JWT_SECRET).id, 50);
 });
 
@@ -128,7 +126,7 @@ test('accounts without a password: password login and change say no, without cra
 });
 
 test('deleting an account without a password needs a fresh login with the same Google account', async () => {
-    const user = { id: 30, role: 'member', google_id: 'g-1', hashedpassword: null, listings: [], housingListings: [] };
+    const user = { id: 30, role: 'member', google_id: 'g-1', hashedpassword: null, posts: [] };
     const db = withUser(user);
     for (const body of [{ password: 'guess' }, { google_credential: token({ sub: 'g-2' }) }, { google_credential: token({ iat: now() - 3000 }) }]) {
         assert.equal((await call(deleteAccount, body, { id: 30 })).statusCode, 400);

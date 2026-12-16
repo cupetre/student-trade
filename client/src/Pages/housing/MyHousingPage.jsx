@@ -78,7 +78,9 @@ const MyHousingPage = () => {
 
                 {landlordPending && (
                     <div className="hs-alert hs-alert--info" role="status">
-                        {t('Your landlord account is being reviewed. You can post places as soon as it’s approved.')}
+                        {user.landlord_status === 'rejected'
+                            ? <>{t('You weren’t approved to rent out places.')}{user.landlord_reason && <> {t('Reason: {reason}', { reason: user.landlord_reason })}</>}</>
+                            : t('Your landlord account is being reviewed. You can post places as soon as it’s approved.')}
                     </div>
                 )}
                 {flash && <div className="hs-alert hs-alert--success" role="status">{flash}</div>}
@@ -120,6 +122,7 @@ const MyHousingPage = () => {
                                     <p className="hs-muted">
                                         {formatEuro(listing.rent_per_person)}{t(' / person')} · {spotsText(listing, t)} · {listing.city} · {t('from {date}', { date: formatDate(listing.available_from, t) })}
                                     </p>
+                                    {listing.admin_note && <p className="hs-admin-note">{t('Reason: {reason}', { reason: listing.admin_note })}</p>}
                                 </div>
 
                                 <div className="hs-mine-actions">
@@ -128,7 +131,7 @@ const MyHousingPage = () => {
                                         onClick={() => setOpenTenantsId(openTenantsId === listing.id ? null : listing.id)}>
                                         {t('Tenants')}
                                     </button>
-                                    {listing.status !== 'archived' && (
+                                    {!['archived', 'removed'].includes(listing.status) && (
                                         <Link to={`/housing/${listing.id}/edit`} className="hs-btn hs-btn--small hs-btn--ghost">{t('Edit')}</Link>
                                     )}
                                     {actions.map(next => (

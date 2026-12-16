@@ -1,6 +1,7 @@
 // Settle In database access (tables: SettleProfile, Guide, ChecklistItem, CostItem)
 const prisma = require('../lib/prisma');
 const { RENT_GROUPS } = require('../lib/settleRules');
+const { OWNER_NOT_BLOCKED } = require('../lib/posts');
 
 const findUserRole = (id) => prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
 
@@ -59,19 +60,23 @@ const updateCostItem = (id, data) => prisma.costItem.update({ where: { id }, dat
 const deleteCostItem = (id) => prisma.costItem.delete({ where: { id } });
 
 // Live housing in one city, only the fields the rent estimate needs
-const listRentsInCity = (city) => prisma.housingListing.findMany({
-    where: {
-        status: 'active',
-        city: { equals: city, mode: 'insensitive' },
-        property_type: { in: Object.values(RENT_GROUPS).flat() },
-    },
-    select: { property_type: true, rent_per_person: true, utilities_included: true, utilities_estimate: true },
-});
+const LIVE_HOUSING = { type: 'housing', status: 'live', ...OWNER_NOT_BLOCKED };
+async function listRentsInCity(city) {
+    const places = await prisma.post.findMany({
+        where: {
+            ...LIVE_HOUSING,
+            city: { equals: city, mode: 'insensitive' },
+            housing: { property_type: { in: Object.values(RENT_GROUPS).flat() } },
+        },
+        select: { price: true, housing: { select: { property_type: true, utilities_included: true, utilities_estimate: true } } },
+    });
+    return places.map(({ price, housing }) => ({ ...housing, rent_per_person: price }));
+}
 
 // Cities with live listings or their own cost numbers, for the calculator's city picker
 async function listCostCities() {
     const [housing, costs] = await Promise.all([
-        prisma.housingListing.findMany({ where: { status: 'active' }, distinct: ['city'], select: { city: true } }),
+        prisma.post.findMany({ where: LIVE_HOUSING, distinct: ['city'], select: { city: true } }),
         prisma.costItem.findMany({ where: { city: { not: null } }, distinct: ['city'], select: { city: true } }),
     ]);
     const seen = new Map();

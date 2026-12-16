@@ -90,6 +90,7 @@ const MyItemsPage = () => {
                         const photo = resolveMediaUrl(item.photo);
                         const busy = busyId === item.id;
                         const sold = item.status === 'sold';
+                        const removed = item.status === 'removed'; // by an admin: it can only be deleted
                         return (
                             <li key={item.id} className={`hs-mine-item ${sold ? 'is-sold' : ''}`}>
                                 <Link to={`/marketplace/${item.id}`} className="hs-mine-thumb" tabIndex={-1} aria-hidden="true">
@@ -102,13 +103,18 @@ const MyItemsPage = () => {
                                         <span className="mk-mine-price">{priceText(item.price, t)}</span> · {t('posted {when}', { when: postedAgo(item.date, t).toLowerCase() })}
                                         {sold && <> · <span className="mk-sold-tag">{t('Sold')}</span></>}
                                     </p>
+                                    {removed && <p className="hs-admin-note">{t('We took this down.')}{item.admin_note && <> {t('Reason: {reason}', { reason: item.admin_note })}</>}</p>}
                                 </div>
 
                                 <div className="hs-mine-actions">
-                                    <button type="button" className="hs-btn hs-btn--small" disabled={busy} onClick={() => setStatus(item, sold ? 'available' : 'sold')}>
-                                        {sold ? t('Put back on sale') : t('Mark as sold')}
-                                    </button>
-                                    <Link to={`/marketplace/${item.id}/edit`} className="hs-btn hs-btn--small hs-btn--ghost">{t('Edit')}</Link>
+                                    {!removed && (
+                                        <>
+                                            <button type="button" className="hs-btn hs-btn--small" disabled={busy} onClick={() => setStatus(item, sold ? 'available' : 'sold')}>
+                                                {sold ? t('Put back on sale') : t('Mark as sold')}
+                                            </button>
+                                            <Link to={`/marketplace/${item.id}/edit`} className="hs-btn hs-btn--small hs-btn--ghost">{t('Edit')}</Link>
+                                        </>
+                                    )}
                                     {confirmDeleteId === item.id ? (
                                         <span className="hs-confirm">
                                             {t('Delete for good?')}

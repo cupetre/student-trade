@@ -1,7 +1,10 @@
+// Marketplace items: posts of type "market" (see lib/posts.js)
 const prisma = require('../lib/prisma');
+const { flatPost, splitPost, OWNER_NOT_BLOCKED } = require('../lib/posts');
 
 const OWNER_PUBLIC = { select: { id: true, fullname: true, profile_picture: true } };
 const PHOTOS = { orderBy: [{ position: 'asc' }, { id: 'asc' }], select: { id: true, url: true, position: true } };
+const COVER = { ...PHOTOS, take: 1 };
 
 // Only this viewer's "liked" row, to know whether the heart is filled.
 // Guests (no viewer) get no row at all.
@@ -9,133 +12,117 @@ function likedBy(viewerId) {
     return { where: { user_id: viewerId ?? -1 }, select: { user_id: true } };
 }
 
-async function updateListing({ id, owner_id, data }) {
-    return prisma.listingItem.updateMany({ where: { id, owner_id }, data });
+// Sold, or back for sale. Only from one of those two: an item an admin took down stays down.
+async function setItemStatus({ id, owner_id, status }) {
+    return prisma.post.updateMany({
+        where: { id, owner_id, type: 'market', status: { in: ['live', 'done'] } },
+        data: { status, done_at: status === 'done' ? new Date() : null },
+    });
 }
 
-// A new item with its photos (the first one is also the cover in `photo`)
+// A new item with its photos (the first one is the cover). Items go live straight away.
 async function addListing(data, photoUrls = []) {
-    return prisma.listingItem.create({
+    const { post, details } = splitPost(data);
+    return flatPost(await prisma.post.create({
         data: {
-            ...data,
-            photo: photoUrls[0] || null,
+            ...post,
+            type: 'market',
+            status: 'live',
+            market: { create: details },
             photos: { create: photoUrls.map((url, position) => ({ url, position })) },
         },
-        include: { photos: PHOTOS },
-    });
+        include: { market: true, photos: PHOTOS },
+    }));
 }
 
-// Edits an item: removes the chosen photos, adds the new ones at the end and
-// keeps the cover (`photo`) equal to the first photo left. One transaction.
+// Edits an item: removes the chosen photos and adds the new ones at the end. One transaction.
 async function updateItemWithPhotos({ id, owner_id, data, removePhotoIds = [], newPhotoUrls = [] }) {
+    const { post, details } = splitPost(data);
     return prisma.$transaction(async (tx) => {
-        const item = await tx.listingItem.findFirst({ where: { id, owner_id }, select: { id: true } });
+        const item = await tx.post.findFirst({ where: { id, owner_id, type: 'market' }, select: { id: true } });
         if (!item) return { count: 0 };
-        if (removePhotoIds.length) await tx.itemPhoto.deleteMany({ where: { item_id: id, id: { in: removePhotoIds } } });
-        const left = await tx.itemPhoto.findMany({ where: { item_id: id }, ...PHOTOS });
-        const start = left.reduce((max, p) => Math.max(max, p.position), -1) + 1;
+        if (removePhotoIds.length) await tx.postPhoto.deleteMany({ where: { post_id: id, id: { in: removePhotoIds } } });
         if (newPhotoUrls.length) {
-            await tx.itemPhoto.createMany({ data: newPhotoUrls.map((url, i) => ({ item_id: id, url, position: start + i })) });
+            const last = await tx.postPhoto.aggregate({ where: { post_id: id }, _max: { position: true } });
+            const start = (last._max.position ?? -1) + 1;
+            await tx.postPhoto.createMany({ data: newPhotoUrls.map((url, i) => ({ post_id: id, url, position: start + i })) });
         }
-        const cover = left[0]?.url || newPhotoUrls[0] || null;
-        await tx.listingItem.update({ where: { id }, data: { ...data, photo: cover } });
+        await tx.post.update({ where: { id }, data: { ...post, market: { update: details } } });
         return { count: 1 };
     });
-}
-
-// Items posted before photos had their own table have only `photo`: give it a row,
-// so it can be kept or removed like the others
-async function movePhotoToTable(item) {
-    if (!item || !item.photo) return null;
-    const existing = await prisma.itemPhoto.count({ where: { item_id: item.id } });
-    if (existing) return null;
-    return prisma.itemPhoto.create({ data: { item_id: item.id, url: item.photo, position: 0 } });
 }
 
 // Browse: everyone else's items, filtered, one page at a time
 async function searchListings({ where, orderBy, skip, take, viewerId }) {
     const [items, total] = await Promise.all([
-        prisma.listingItem.findMany({ where, orderBy, skip, take, include: { owner: OWNER_PUBLIC, savedBy: likedBy(viewerId) } }),
-        prisma.listingItem.count({ where }),
+        prisma.post.findMany({ where, orderBy, skip, take, include: { market: true, owner: OWNER_PUBLIC, savedBy: likedBy(viewerId), photos: COVER } }),
+        prisma.post.count({ where }),
     ]);
-    return { items, total };
+    return { items: items.map(flatPost), total };
 }
 
 async function fetchMyListings({ owner_id }) {
-    return prisma.listingItem.findMany({
-        where: { owner_id },
-        orderBy: { date: 'desc' },
-        include: { owner: OWNER_PUBLIC },
+    const items = await prisma.post.findMany({
+        where: { owner_id, type: 'market' },
+        orderBy: { created_at: 'desc' },
+        include: { market: true, owner: OWNER_PUBLIC, photos: COVER },
     });
+    return items.map(flatPost);
 }
 
 // One item with what the item window shows about the seller
 async function findListing(id, viewerId) {
-    return prisma.listingItem.findUnique({
-        where: { id },
+    return flatPost(await prisma.post.findUnique({
+        where: { id, type: 'market' },
         include: {
+            market: true,
             savedBy: likedBy(viewerId),
             photos: PHOTOS,
             owner: {
                 select: {
-                    id: true, fullname: true, profile_picture: true, role: true,
+                    id: true, fullname: true, profile_picture: true, role: true, blocked_at: true,
                     studentProfile: { select: { university: true, faculty: true, birth_date: true } },
                 },
             },
         },
-    });
+    }));
 }
 
 // Only what's needed to check a pin change and to write the first message
 async function findListingBasics(id) {
-    return prisma.listingItem.findUnique({
-        where: { id },
+    return prisma.post.findUnique({
+        where: { id, type: 'market' },
         select: {
-            id: true, owner_id: true, title: true, status: true, photo: true,
+            id: true, type: true, owner_id: true, title: true, status: true,
             latitude: true, longitude: true, public_latitude: true, public_longitude: true,
             photos: PHOTOS,
+            owner: { select: { blocked_at: true } },
         },
     });
 }
 
 async function removeListing({ id, owner_id }) {
-    return prisma.listingItem.deleteMany({ where: { id, owner_id } });
-}
-
-// Liked items: liking twice is fine, un-liking something that isn't liked too
-async function saveItem(user_id, item_id) {
-    return prisma.savedItem.upsert({
-        where: { user_id_item_id: { user_id, item_id } },
-        create: { user_id, item_id },
-        update: {},
-    });
-}
-
-async function unsaveItem(user_id, item_id) {
-    return prisma.savedItem.deleteMany({ where: { user_id, item_id } });
+    return prisma.post.deleteMany({ where: { id, owner_id, type: 'market' } });
 }
 
 // What I liked, newest like first (sold ones stay in the list, marked as sold)
 async function listSavedItems(user_id) {
-    const rows = await prisma.savedItem.findMany({
-        where: { user_id },
-        orderBy: { created_at: 'desc' },
-        include: { item: { include: { owner: OWNER_PUBLIC, savedBy: likedBy(user_id) } } },
+    const rows = await prisma.savedPost.findMany({
+        where: { user_id, post: { type: 'market', status: { in: ['live', 'done'] }, ...OWNER_NOT_BLOCKED } },
+        orderBy: [{ created_at: 'desc' }, { post_id: 'desc' }],
+        include: { post: { include: { market: true, owner: OWNER_PUBLIC, savedBy: likedBy(user_id), photos: COVER } } },
     });
-    return rows.map(row => row.item);
+    return rows.map((row) => flatPost(row.post));
 }
 
 module.exports = {
-    updateListing,
+    setItemStatus,
     addListing,
     searchListings,
     fetchMyListings,
     findListing,
     findListingBasics,
     removeListing,
-    saveItem,
-    unsaveItem,
     listSavedItems,
     updateItemWithPhotos,
-    movePhotoToTable,
 };

@@ -40,8 +40,10 @@ function OwnerBox({ s, onChanged }) {
             <p><span className={`si-status si-status--${s.status}`}>{t(SERVICE_STATUS[s.status])}</span></p>
             {s.status === 'pending_review' && <p className="si-muted">{t('We check every new service before it goes live, usually within a day.')}</p>}
             {s.status === 'rejected' && <p className="si-muted">{t('It wasn’t approved. Edit it and it will be checked again.')}</p>}
+            {s.status === 'removed' && <p className="si-muted">{t('We took this down.')}</p>}
+            {s.admin_note && <p className="si-muted">{t('Reason: {reason}', { reason: s.admin_note })}</p>}
             <div className="si-row-actions">
-                <Link to={`/services/${s.id}/edit`} className="si-btn si-btn--small">{t('Edit')}</Link>
+                {s.status !== 'removed' && <Link to={`/services/${s.id}/edit`} className="si-btn si-btn--small">{t('Edit')}</Link>}
                 {s.status === 'active' && <button type="button" className="si-btn si-btn--quiet si-btn--small" disabled={busy} onClick={() => setStatus('paused')}>{t('Pause')}</button>}
                 {s.status === 'paused' && <button type="button" className="si-btn si-btn--quiet si-btn--small" disabled={busy} onClick={() => setStatus('active')}>{t('Put it back')}</button>}
             </div>

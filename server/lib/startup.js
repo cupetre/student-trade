@@ -60,7 +60,7 @@ function databaseHint(err, url) {
 }
 
 // Tables added by recent features. If one is missing, the schema wasn't pushed.
-const EXPECTED_TABLES = ['User', 'HousingListing', 'StudentProfile', 'Tenancy'];
+const EXPECTED_TABLES = ['User', 'Post', 'MemberUse', 'StudentProfile', 'Tenancy', 'AdminAction'];
 
 async function checkDatabase(prisma) {
     const url = process.env.DATABASE_URL;
@@ -76,6 +76,11 @@ async function checkDatabase(prisma) {
         const rows = await prisma.$queryRaw`SELECT table_name::text AS table_name FROM information_schema.tables WHERE table_schema = 'public'`;
         const present = new Set(rows.map(r => r.table_name));
         const missing = EXPECTED_TABLES.filter(t => !present.has(t));
+        // Never "prisma:push" onto the old tables: that would drop them with everything in them
+        if (present.has('ListingItem')) {
+            log.warn('This database still has the old tables (ListingItem, HousingListing, ServiceOffer). Make a backup, then run "node scripts/move-to-posts.js" in server/.');
+            return false;
+        }
         if (missing.length) {
             log.warn(`Database is reachable, but these tables are missing: ${missing.join(', ')}. Run "npm run prisma:push" in server/.`);
             return false;

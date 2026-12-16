@@ -76,12 +76,11 @@ export function useCurrentUser() {
   Kinds of accounts (server copy: server/lib/accounts.js)
   - student: university email; everything for students.
   - member: anyone else. Chooses what they use Sidro for: renting out places
-    (landlord_status) and / or offering services (provider_status). Accounts
-    made before 30 Nov 2026 have role 'landlord' and count as members.
+    (landlord_status) and / or offering services (provider_status).
   - admin: you. Your services show as "By Sidro".
 */
 export function isMember(user) {
-    return user?.role === 'member' || user?.role === 'landlord';
+    return user?.role === 'member';
 }
 
 // A member who turned on "rent out places" (approved or still waiting)
@@ -89,7 +88,7 @@ export function hostsPlaces(user) {
     return isMember(user) && Boolean(user.landlord_status);
 }
 
-// Has a provider profile (pending, approved or rejected): offers services
+// Offers services (waiting, approved or rejected; students once they have a provider profile)
 export function offersServices(user) {
     return Boolean(user?.provider_status);
 }

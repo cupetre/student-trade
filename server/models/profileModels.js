@@ -1,11 +1,13 @@
 const prisma = require('../lib/prisma');
+const { USES_FIELDS } = require('../lib/accounts');
+const { flatPost } = require('../lib/posts');
 
 async function findUserWithProfile(id) {
     return prisma.user.findUnique({
         where: { id },
         select: {
             id: true, fullname: true, bio: true, profile_picture: true, created_at: true,
-            role: true, landlord_status: true, studentProfile: true,
+            role: true, uses: USES_FIELDS, blocked_at: true, studentProfile: true,
         },
     });
 }
@@ -20,11 +22,12 @@ async function upsertStudentProfile(userId, data) {
 
 // The live housing listings someone has posted (shown on their public profile)
 async function listActiveHousingByOwner(ownerId) {
-    return prisma.housingListing.findMany({
-        where: { owner_id: ownerId, status: 'active' },
+    const places = await prisma.post.findMany({
+        where: { owner_id: ownerId, type: 'housing', status: 'live' },
         orderBy: { created_at: 'desc' },
-        include: { photos: { orderBy: { position: 'asc' }, take: 1 } },
+        include: { housing: true, photos: { orderBy: { position: 'asc' }, take: 1 } },
     });
+    return places.map(flatPost);
 }
 
 // Have these two people ever talked? (either one may have started the chat)

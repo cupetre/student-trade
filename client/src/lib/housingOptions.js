@@ -47,6 +47,7 @@ export const STATUSES = {
     filled: { label: 'Filled', tone: 'muted' },
     archived: { label: 'Archived', tone: 'muted' },
     rejected: { label: 'Not approved', tone: 'error' },
+    removed: { label: 'Removed', tone: 'error' }, // by an admin; the owner can only delete it
 };
 
 export const CITY_SUGGESTIONS = [
@@ -91,6 +92,7 @@ export const OWNER_STATUS_CHANGES = {
     filled: ['active', 'archived'],
     pending_review: ['archived'],
     rejected: ['archived'],
+    removed: [],
     archived: [],
 };
 

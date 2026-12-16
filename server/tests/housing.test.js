@@ -71,8 +71,8 @@ test('unknown amenities, bad postal codes and non-https video links are rejected
 
 test('who may post what', () => {
     const student = { id: 1, role: 'student' };
-    const landlord = { id: 2, role: 'landlord', landlord_status: 'approved' };
-    const pending = { id: 3, role: 'landlord', landlord_status: 'pending' };
+    const landlord = { id: 2, role: 'member', uses: [{ use: 'housing', status: 'approved' }] };
+    const pending = { id: 3, role: 'member', uses: [{ use: 'housing', status: 'waiting' }] };
     const admin = { id: 4, role: 'admin' };
 
     assert.equal(postingProblem(student, 'sublet'), null);
@@ -87,25 +87,29 @@ test('who may post what', () => {
 
 test('search only shows live listings with free spots and applies filters', () => {
     const { where, orderBy, page } = buildSearch({ city: ' Koper ', max_price: '300', property_type: 'studio,bogus', registration: 'true', sort: 'price_asc', page: '2' });
-    assert.equal(where.status, 'active');
-    assert.deepEqual(where.spots_open, { gt: 0 });
+    assert.equal(where.type, 'housing');
+    assert.equal(where.status, 'live');
+    assert.deepEqual(where.owner, { blocked_at: null }, 'nothing from blocked accounts');
+    assert.deepEqual(where.housing.spots_open, { gt: 0 });
     assert.deepEqual(where.city, { contains: 'Koper', mode: 'insensitive' });
-    assert.deepEqual(where.rent_per_person, { lte: 300 });
-    assert.deepEqual(where.property_type, { in: ['studio'] });
-    assert.equal(where.address_registration_allowed, true);
-    assert.deepEqual(orderBy, { rent_per_person: 'asc' });
+    assert.deepEqual(where.price, { lte: 300 });
+    assert.deepEqual(where.housing.property_type, { in: ['studio'] });
+    assert.equal(where.housing.address_registration_allowed, true);
+    assert.deepEqual(orderBy, { price: 'asc' });
     assert.equal(page, 2);
     assert.deepEqual(buildSearch({}).orderBy, { created_at: 'desc' });
 });
 
 test('housing DTO hides private owner fields and turns decimals into numbers', () => {
     const dto = toHousingDto({
-        id: 1, rent_per_person: '290.00', deposit: null, utilities_estimate: '40.5',
+        id: 1, type: 'housing', status: 'live', price: '290.00', admin_note: 'internal', deposit: null, utilities_estimate: '40.5',
         photos: [{ id: 9, url: 'https://x/1.jpg', position: 0, listing_id: 1 }],
-        owner: { id: 2, fullname: 'Mojca', profile_picture: null, role: 'landlord', landlord_status: 'approved', email: 'secret@x.si' },
+        owner: { id: 2, fullname: 'Mojca', profile_picture: null, role: 'member', uses: [{ use: 'housing', status: 'approved' }], email: 'secret@x.si' },
         savedBy: [{ user_id: 5 }],
     });
     assert.equal(dto.rent_per_person, 290);
+    assert.equal(dto.status, 'active', 'the word the pages use');
+    assert.equal('admin_note' in dto, false, 'only the owner sees why');
     assert.equal(dto.utilities_estimate, 40.5);
     assert.equal(dto.owner.verified_landlord, true);
     assert.equal(dto.owner.email, undefined);

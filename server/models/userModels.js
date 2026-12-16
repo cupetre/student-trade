@@ -1,5 +1,6 @@
 const bcrypt = require('bcrypt');
 const prisma = require('../lib/prisma');
+const { newUseRows } = require('../lib/accounts');
 
 // All models use the shared Prisma client from lib/prisma.js; none of them
 // take a database `pool` argument anymore.
@@ -21,7 +22,7 @@ async function updateUserProfile({ id, fullname, bio, profilePicPath }) {
     });
 }
 
-async function registerUserData({ fullname, email, password, verificationTokenHash, verificationExpiresAt, verificationSentAt, role = 'student', landlordStatus = null, phone = null, providerProfile = false }) {
+async function registerUserData({ fullname, email, password, verificationTokenHash, verificationExpiresAt, verificationSentAt, role = 'student', phone = null, uses = [] }) {
     const hashedpassword = await bcrypt.hash(password, 10);
 
     return prisma.user.create({
@@ -34,10 +35,8 @@ async function registerUserData({ fullname, email, password, verificationTokenHa
             verification_expires_at: verificationExpiresAt,
             verification_sent_at: verificationSentAt,
             role,
-            landlord_status: landlordStatus,
             phone,
-            // "Offer services" chosen at sign-up: a provider profile waiting for review
-            ...(providerProfile ? { providerProfile: { create: { status: 'pending' } } } : {}),
+            uses: { create: newUseRows(uses) }, // what a member turned on (lib/accounts.js)
         },
     });
 }
@@ -49,7 +48,7 @@ async function findUserByGoogleId(googleId) {
 }
 
 // Google already confirmed the email, so there is no password and no confirmation link
-async function registerGoogleMember({ googleId, email, fullname, phone, landlordStatus, providerProfile }) {
+async function registerGoogleMember({ googleId, email, fullname, phone, uses }) {
     return prisma.user.create({
         data: {
             fullname, email, phone,
@@ -57,8 +56,7 @@ async function registerGoogleMember({ googleId, email, fullname, phone, landlord
             google_id: googleId,
             email_verified: true,
             role: 'member',
-            landlord_status: landlordStatus,
-            ...(providerProfile ? { providerProfile: { create: { status: 'pending' } } } : {}),
+            uses: { create: newUseRows(uses) },
         },
     });
 }
@@ -135,7 +133,7 @@ async function findUserPassword(id) {
 }
 
 // Deletes the account and, through the database's cascades, everything that
-// belongs to it: items, places and their photos, likes, chats and messages,
+// belongs to it: posts and their photos, likes, chats and messages,
 // reviews written and received, reports, stays, the rental profile.
 async function deleteUser(id) {
     return prisma.user.delete({ where: { id } });
@@ -148,15 +146,13 @@ async function listUserPhotoUrls(id) {
         where: { id },
         select: {
             profile_picture: true,
-            listings: { select: { photo: true, photos: { select: { url: true } } } },
-            housingListings: { select: { photos: { select: { url: true } } } },
+            posts: { select: { photos: { select: { url: true } } } },
         },
     });
     if (!user) return [];
     return [
         user.profile_picture,
-        ...user.listings.flatMap(item => [item.photo, ...item.photos.map(p => p.url)]),
-        ...user.housingListings.flatMap(place => place.photos.map(p => p.url)),
+        ...user.posts.flatMap(post => post.photos.map(p => p.url)),
     ].filter(Boolean);
 }
 
@@ -164,22 +160,20 @@ async function viewInformation(owner_id) {
     return prisma.user.findUnique({
         where: { id: owner_id },
         select: {
-            id: true, fullname: true, email: true, bio: true, profile_picture: true, created_at: true, role: true, landlord_status: true,
+            id: true, fullname: true, email: true, bio: true, profile_picture: true, created_at: true, role: true,
             hashedpassword: true, // only to say whether there is one: profileResponse() takes it out
-            providerProfile: { select: { status: true } },
+            uses: { select: { use: true, status: true, reject_reason: true } },
+            providerProfile: { select: { user_id: true } },
         },
     });
 }
 
 // A member turns on "rent out places" or "offer services" later (My profile → What you use Sidro for)
-async function turnOnUses(id, { housing, services, landlordStatus }) {
-    return prisma.$transaction(async (tx) => {
-        if (housing) {
-            await tx.user.updateMany({ where: { id, landlord_status: null }, data: { landlord_status: landlordStatus } });
-        }
-        if (services) {
-            await tx.providerProfile.upsert({ where: { user_id: id }, create: { user_id: id, status: 'pending' }, update: {} });
-        }
+// Something that's already on keeps its status.
+async function turnOnUses(id, uses) {
+    return prisma.memberUse.createMany({
+        data: newUseRows(uses).map((row) => ({ ...row, user_id: id })),
+        skipDuplicates: true,
     });
 }
 

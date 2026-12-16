@@ -1,7 +1,6 @@
 // Gives existing housing listings a map location by looking up their address.
 //
 //   cd server
-//   npx prisma db push          (once, adds the location columns)
 //   node scripts/geocode-housing.js
 //
 // Goes one listing per second (the free geocoder's limit), so 300 listings
@@ -12,13 +11,15 @@ require('dotenv').config();
 const prisma = require('../lib/prisma');
 const { geocodeAddress } = require('../lib/geocode');
 const { locationFields } = require('../lib/location');
+const { flatPost, splitPost } = require('../lib/posts');
 
 async function main() {
-    const listings = await prisma.housingListing.findMany({
-        where: { latitude: null },
-        select: { id: true, title: true, street: true, city: true, postal_code: true },
+    const posts = await prisma.post.findMany({
+        where: { type: 'housing', latitude: null },
+        select: { id: true, title: true, city: true, housing: { select: { street: true, postal_code: true } } },
         orderBy: { id: 'asc' },
     });
+    const listings = posts.map(flatPost);
     console.log(`${listings.length} listing(s) without a location`);
 
     const notFound = [];
@@ -26,10 +27,8 @@ async function main() {
         try {
             const found = await geocodeAddress(listing);
             if (!found) { notFound.push(listing); console.log(`  ${i + 1}. #${listing.id} not found: ${listing.street}, ${listing.city}`); continue; }
-            await prisma.housingListing.update({
-                where: { id: listing.id },
-                data: locationFields({ latitude: found.latitude, longitude: found.longitude }, 'address', null),
-            });
+            const { post, details } = splitPost(locationFields({ latitude: found.latitude, longitude: found.longitude }, 'address', null));
+            await prisma.post.update({ where: { id: listing.id }, data: { ...post, housing: { update: details } } });
             console.log(`  ${i + 1}. #${listing.id} ok`);
         } catch (err) {
             console.error(`  ${i + 1}. #${listing.id} failed: ${err.message}. Stopping; run again later.`);

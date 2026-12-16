@@ -72,7 +72,7 @@ const MEMBERS = [
     },
     {
         key: 'cakalnica', fullname: 'Rok Vidmar', email: 'demo-cakalnica@demo.test',
-        profile: { display_name: 'Rok Vidmar Photo', headline: 'Photos for CVs, LinkedIn and documents', about: 'Passport and CV photos in 15 minutes.', provider_type: 'sole_trader', registration_number: '11223344', city: 'Ljubljana', languages: ['sl', 'en'], status: 'pending' },
+        profile: { display_name: 'Rok Vidmar Photo', headline: 'Photos for CVs, LinkedIn and documents', about: 'Passport and CV photos in 15 minutes.', provider_type: 'sole_trader', registration_number: '11223344', city: 'Ljubljana', languages: ['sl', 'en'], status: 'waiting' },
     },
 ];
 
@@ -137,7 +137,7 @@ const SERVICES = [
     ['admin', 'moving', 'Arrival day pickup from the bus or train station', 'First day in Koper? Someone from the team meets you and shows you to your place.', ['sl', 'en'], 'free', null, 'Koper', false],
     ['admin', 'other', 'Welcome pack: SIM, bus card and map', 'Everything for your first week in one bag, ready when you arrive.', ['sl', 'en'], 'fixed', 15, 'Koper', false],
 ];
-// services still waiting for review, so the Editor has something to look at
+// services still waiting for review, so the admin page has something to look at
 const PENDING_SERVICES = new Set([16]);
 
 // ---------- cost of living (every city) ----------
@@ -198,8 +198,7 @@ async function seedChats() {
     for (const [i, [key, about, messages, unread]] of CHATS.entries()) {
         const other = idOf(key);
         const start = { startsWith: about };
-        const item = await prisma.listingItem.findFirst({ where: { owner_id: other, title: start } });
-        const service = item ? null : await prisma.serviceOffer.findFirst({ where: { owner_id: other, title: start } });
+        const post = await prisma.post.findFirst({ where: { owner_id: other, title: start } });
         const last = Date.now() - (i === 0 ? 8 * 60 * 1000 : i * 17 * 60 * 60 * 1000);
         const lastMine = messages.map(([from]) => from).lastIndexOf('me');
         await prisma.chat.create({ data: {
@@ -211,12 +210,12 @@ async function seedChats() {
                     read_at: unread && n > lastMine ? null : sent_at,
                 };
             }) },
-            ...(item || service ? { topics: { create: { started_by: me, ...(item ? { market_item_id: item.id } : { service_offer_id: service.id }) } } } : {}),
+            ...(post ? { topics: { create: { started_by: me, post_id: post.id } } } : {}),
         } });
     }
 
-    const liked = await prisma.listingItem.findMany({ where: { owner_id: { in: demoIds }, OR: MARKO_LIKES.map((title) => ({ title: { startsWith: title } })) } });
-    await prisma.savedItem.createMany({ data: liked.map((item) => ({ user_id: me, item_id: item.id })), skipDuplicates: true });
+    const liked = await prisma.post.findMany({ where: { type: 'market', owner_id: { in: demoIds }, OR: MARKO_LIKES.map((title) => ({ title: { startsWith: title } })) } });
+    await prisma.savedPost.createMany({ data: liked.map((item) => ({ user_id: me, post_id: item.id })), skipDuplicates: true });
     console.log(`Wrote ${CHATS.length} demo conversations for Marko and ${liked.length} liked items.`);
 }
 
@@ -269,9 +268,11 @@ async function main() {
     }
 
     for (const m of MEMBERS) {
+        const { status, ...profile } = m.profile;
         const user = await prisma.user.create({ data: {
             fullname: m.fullname, email: m.email, hashedpassword, role: 'member', email_verified: true,
-            providerProfile: { create: { ...m.profile, reviewed_at: m.profile.status === 'approved' ? daysAgo(5) : null } },
+            providerProfile: { create: profile },
+            uses: { create: { use: 'services', status, reviewed_at: status === 'approved' ? daysAgo(5) : null } },
         } });
         ids[m.key] = user.id;
     }
@@ -279,23 +280,22 @@ async function main() {
     for (const [i, [owner, title, category, condition, price, city, pickup_area, description]] of ITEMS.entries()) {
         const url = photo(`item-${i}`);
         const sold = SOLD.has(i);
-        await prisma.listingItem.create({ data: {
-            owner_id: ids[owner], title, description, category, condition, price, city, pickup_area,
-            contact_preference: pick(['message', 'message_then_meet', 'message'], i),
-            photo: url,
+        await prisma.post.create({ data: {
+            type: 'market', owner_id: ids[owner], title, description, price, city,
+            market: { create: { category, condition, pickup_area, contact_preference: pick(['message', 'message_then_meet', 'message'], i) } },
             photos: { create: [{ url, position: 0 }, { url: photo(`item-${i}-b`), position: 1 }] },
-            date: daysAgo((i * 7) % 24 + i / 10),
-            status: sold ? 'sold' : 'available',
-            sold_at: sold ? daysAgo(1) : null,
+            created_at: daysAgo((i * 7) % 24 + i / 10),
+            status: sold ? 'done' : 'live',
+            done_at: sold ? daysAgo(1) : null,
             ...pointIn(city, i),
         } });
     }
 
     for (const [i, [owner, category, title, description, languages, price_type, price, city, online]] of SERVICES.entries()) {
-        await prisma.serviceOffer.create({ data: {
-            owner_id: ids[owner], category, title, description, languages, price_type, price, city, online,
-            status: PENDING_SERVICES.has(i) ? 'pending_review' : 'active',
-            badge: category === 'certified_translation' ? 'court_interpreter' : null,
+        await prisma.post.create({ data: {
+            type: 'service', owner_id: ids[owner], title, description, price, city,
+            service: { create: { category, languages, price_type, online, badge: category === 'certified_translation' ? 'court_interpreter' : null } },
+            status: PENDING_SERVICES.has(i) ? 'waiting' : 'live',
             reviewed_at: PENDING_SERVICES.has(i) ? null : daysAgo(2),
             created_at: daysAgo((i * 5) % 20 + 1),
         } });

@@ -166,6 +166,7 @@ const HousingDetailPage = () => {
                 {isOwner && listing.status !== 'active' && (
                     <div className={`hs-alert hs-alert--${status?.tone === 'error' ? 'error' : 'info'}`} role="status">
                         {t('This listing is not live ({status}), so students can’t see it in search.', { status: t(status?.label || listing.status).toLowerCase() })}
+                        {listing.admin_note && <> {t('Reason: {reason}', { reason: listing.admin_note })}</>}
                         {' '}<Link to="/housing/mine">{t('Manage it in My listings')}</Link>.
                     </div>
                 )}
@@ -369,7 +370,7 @@ const HousingDetailPage = () => {
                             </ul>
                             {isOwner ? (
                                 <div className="hs-panel-actions">
-                                    <Link to={`/housing/${listing.id}/edit`} className="hs-btn">{t('Edit listing')}</Link>
+                                    {listing.status !== 'removed' && <Link to={`/housing/${listing.id}/edit`} className="hs-btn">{t('Edit listing')}</Link>}
                                     <Link to="/housing/mine" className="hs-btn hs-btn--ghost">{t('My listings')}</Link>
                                 </div>
                             ) : (

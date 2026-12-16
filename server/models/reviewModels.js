@@ -27,8 +27,8 @@ async function saveTenancyReview({ tenancy, reviewerId, revieweeId, rating, desc
     const housing = {
         context: 'housing',
         tenancy_id: tenancy.id,
-        housing_listing_id: tenancy.listing_id,
-        listing_title: tenancy.listing_title,
+        post_id: tenancy.post_id,
+        post_title: tenancy.post_title,
     };
     const existing = await findReviewBetween(reviewerId, revieweeId);
     if (existing) {
@@ -63,7 +63,7 @@ async function listReviewsAbout(revieweeId, { take = 50 } = {}) {
 // What tenants said about a place (not what the landlord said about tenants)
 async function listListingReviews(listingId, ownerId) {
     return prisma.review.findMany({
-        where: { housing_listing_id: listingId, reviewee_id: ownerId, context: 'housing' },
+        where: { post_id: listingId, reviewee_id: ownerId, context: 'housing' },
         orderBy: { created_at: 'desc' },
         include: { reviewer: REVIEWER_PUBLIC },
     });

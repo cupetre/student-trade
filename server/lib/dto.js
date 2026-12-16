@@ -4,22 +4,31 @@
 // in one place instead of in every controller.
 
 const { approvedHost } = require('./accounts');
+const { pageStatus } = require('./posts');
 
 // Marketplace item. Like housing, the exact pick-up pin (exact_location) only
 // goes back to the seller; everyone else gets `location`, the point 80-200 m off.
+// `full` is for one item: all its photos. Lists only send the cover (`photo`).
 // (options is an object so that list.map(toListingDto) can't pass the index as a viewer)
 function toListingDto(listing, options) {
     if (!listing) return listing;
-    const viewerId = options && typeof options === 'object' ? options.viewerId : undefined;
-    const { owner, savedBy, photos, latitude, longitude, public_latitude, public_longitude, ...rest } = listing;
+    const { viewerId, full } = options && typeof options === 'object' ? options : {};
+    const {
+        owner, savedBy, photos, latitude, longitude, public_latitude, public_longitude,
+        type, status, created_at, done_at, admin_note, reviewed_at, reviewed_by,
+        ...rest
+    } = listing;
     const isOwner = viewerId !== undefined && viewerId === listing.owner_id;
     return {
         ...rest,
-        // all photos, the cover first; only sent when they were loaded (one item, not the browse grid)
-        ...(photos !== undefined ? { photos: itemPhotos(listing) } : {}),
-        status: rest.status || 'available',
+        photo: photos?.[0]?.url || null,
+        ...(full ? { photos: photoDtos(photos) } : {}),
+        date: created_at,
+        status: pageStatus('market', status),
+        sold_at: done_at ?? null,
+        ...(isOwner && admin_note ? { admin_note } : {}), // why it was taken down
         is_saved: Array.isArray(savedBy) && savedBy.length > 0, // did the viewer like it
-        price: rest.price === undefined || rest.price === null ? rest.price : Number(rest.price),
+        price: numberOrNull(rest.price),
         location: public_latitude != null && public_longitude != null
             ? { latitude: public_latitude, longitude: public_longitude, approximate: true }
             : null,
@@ -35,28 +44,24 @@ function toListingDto(listing, options) {
 // fields they send (instead of removing some), so a new column is private until
 // someone adds it here on purpose.
 
-// An item's photos. Items from before the photos table have only `photo`;
-// that one is sent with id -1 (the edit form can still remove it).
-function itemPhotos(listing) {
-    if (Array.isArray(listing.photos) && listing.photos.length) {
-        return listing.photos.map(photo => ({ id: photo.id, url: photo.url, position: photo.position }));
-    }
-    return listing.photo ? [{ id: -1, url: listing.photo, position: 0 }] : [];
+function photoDtos(photos) {
+    return (photos || []).map(photo => ({ id: photo.id, url: photo.url, position: photo.position }));
 }
 
-function toGuestItemDto(listing) {
+function toGuestItemDto(listing, options) {
     if (!listing) return listing;
+    const full = Boolean(options && typeof options === 'object' && options.full);
     return {
         id: listing.id,
         title: listing.title,
-        price: listing.price === undefined || listing.price === null ? listing.price : Number(listing.price),
-        photo: listing.photo || null,
-        ...(listing.photos !== undefined ? { photos: itemPhotos(listing) } : {}),
+        price: numberOrNull(listing.price),
+        photo: listing.photos?.[0]?.url || null,
+        ...(full ? { photos: photoDtos(listing.photos) } : {}),
         category: listing.category,
         condition: listing.condition || null,
         city: listing.city || null,
-        date: listing.date,
-        status: listing.status || 'available',
+        date: listing.created_at,
+        status: pageStatus('market', listing.status),
         guest: true,
     };
 }
@@ -65,7 +70,7 @@ const GUEST_HOUSING_FIELDS = [
     'id', 'listing_type', 'property_type', 'title', 'utilities_included', 'spots_total', 'spots_open',
     'total_rooms', 'bathrooms', 'area_m2', 'furnishing', 'city', 'neighbourhood', 'available_from',
     'available_until', 'min_stay_months', 'address_registration_allowed', 'subsidy_eligible',
-    'smoking_allowed', 'pets_allowed', 'amenities', 'status', 'created_at',
+    'smoking_allowed', 'pets_allowed', 'amenities', 'created_at',
 ];
 
 function toGuestHousingDto(listing) {
@@ -75,10 +80,11 @@ function toGuestHousingDto(listing) {
     const owner = listing.owner;
     return {
         ...dto,
-        rent_per_person: Number(listing.rent_per_person),
+        status: pageStatus('housing', listing.status),
+        rent_per_person: Number(listing.price),
         deposit: numberOrNull(listing.deposit),
         utilities_estimate: numberOrNull(listing.utilities_estimate),
-        photos: (listing.photos || []).map(photo => ({ id: photo.id, url: photo.url, position: photo.position })),
+        photos: photoDtos(listing.photos),
         // the area on the map (already moved 80-200 m), never the pin
         location: listing.public_latitude != null && listing.public_longitude != null
             ? { latitude: listing.public_latitude, longitude: listing.public_longitude, approximate: true }
@@ -127,33 +133,17 @@ function toChatSummary(chat, myId, unread = 0) {
 }
 
 // One thing a chat is about, as the chat page's side panel shows it
-function toChatTopicDto(topic) {
-    if (topic.market_item) {
-        const item = topic.market_item;
-        return {
-            kind: 'market', id: item.id, title: item.title, price: Number(item.price),
-            photo: item.photo || null, city: item.city || null, owner_id: item.owner_id, since: topic.created_at,
-            status: item.status || 'available',
-        };
-    }
-    if (topic.housing_listing) {
-        const listing = topic.housing_listing;
-        return {
-            kind: 'housing', id: listing.id, title: listing.title, price: Number(listing.rent_per_person),
-            photo: listing.photos?.[0]?.url || null, city: listing.city || null, status: listing.status,
-            owner_id: listing.owner_id, since: topic.created_at,
-        };
-    }
-    if (topic.service_offer) {
-        const offer = topic.service_offer;
-        return {
-            kind: 'service', id: offer.id, title: offer.title, price: numberOrNull(offer.price),
-            price_type: offer.price_type, category: offer.category, photo: null,
-            city: offer.city || (offer.online ? 'Online' : null), status: offer.status,
-            owner_id: offer.owner_id, since: topic.created_at,
-        };
-    }
-    return null; // the item, listing or service is gone
+function toChatTopicDto({ post, created_at }) {
+    if (!post) return null;
+    const { service } = post;
+    return {
+        kind: post.type, id: post.id, title: post.title, price: numberOrNull(post.price),
+        ...(service ? { price_type: service.price_type, category: service.category } : {}),
+        photo: post.photos?.[0]?.url || null,
+        city: post.city || (service?.online ? 'Online' : null),
+        status: pageStatus(post.type, post.status),
+        owner_id: post.owner_id, since: created_at,
+    };
 }
 
 function numberOrNull(value) {
@@ -170,7 +160,9 @@ function toHousingDto(listing, options) {
     if (!listing) return listing;
     const viewerId = options && typeof options === 'object' ? options.viewerId : undefined;
     const {
-        savedBy, owner, latitude, longitude, public_latitude, public_longitude, location_source, ...rest
+        savedBy, owner, latitude, longitude, public_latitude, public_longitude, location_source,
+        type, price, status, done_at, admin_note, reviewed_at, reviewed_by,
+        ...rest
     } = listing;
     const isOwner = viewerId !== undefined && viewerId === listing.owner_id;
     return {
@@ -180,11 +172,13 @@ function toHousingDto(listing, options) {
             : null,
         ...(isOwner ? {
             exact_location: latitude != null && longitude != null ? { latitude, longitude, source: location_source || null } : null,
+            ...(admin_note ? { admin_note } : {}), // why it wasn't approved, or was taken down
         } : {}),
-        rent_per_person: Number(listing.rent_per_person),
+        status: pageStatus('housing', status),
+        rent_per_person: Number(price),
         deposit: numberOrNull(listing.deposit),
         utilities_estimate: numberOrNull(listing.utilities_estimate),
-        photos: (listing.photos || []).map(photo => ({ id: photo.id, url: photo.url, position: photo.position })),
+        photos: photoDtos(listing.photos),
         owner: owner ? {
             id: owner.id,
             fullname: owner.fullname,
@@ -213,8 +207,8 @@ function toReviewDto(review) {
         rating: review.rating,
         description: review.description,
         context: review.context || 'marketplace',
-        listing_title: review.listing_title || null,
-        housing_listing_id: review.housing_listing_id || null,
+        listing_title: review.post_title || null,
+        housing_listing_id: review.post_id || null,
         created_at: review.created_at,
         updated_at: review.updated_at,
         reviewer: review.reviewer ? personDto(review.reviewer) : undefined,

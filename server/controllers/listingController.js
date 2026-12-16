@@ -1,25 +1,24 @@
 const {
-    updateListing,
+    setItemStatus,
     addListing,
     searchListings,
     fetchMyListings,
     findListing,
     findListingBasics,
     removeListing,
-    saveItem,
-    unsaveItem,
     listSavedItems,
     updateItemWithPhotos,
-    movePhotoToTable,
 } = require('../models/listingModels.js');
+const { savePost, unsavePost } = require('../models/savedModels.js');
 const { listReviewsAbout, ratingSummary } = require('../models/reviewModels.js');
 const { openChat, addChatTopic } = require('../models/messageModels.js');
 const { sendChatMessage, userRoom } = require('../services/messageService');
 const { toId } = require('../lib/parse');
+const { OWNER_NOT_BLOCKED, REMOVED_MESSAGE, isPublic, pageStatus, storedStatus } = require('../lib/posts');
 const { toListingDto, toGuestItemDto, toSellerDto, toReviewDto } = require('../lib/dto');
 const { ageFrom } = require('../lib/profileValidation');
 const { locationFields } = require('../lib/location');
-const { readItem, readBrowseQuery, itemMessage, STATUSES, PAGE_SIZE, MAX_MESSAGE, MAX_ITEM_PHOTOS } = require('../lib/marketOptions');
+const { readItem, readBrowseQuery, itemMessage, PAGE_SIZE, MAX_MESSAGE, MAX_ITEM_PHOTOS } = require('../lib/marketOptions');
 
 const uploadedUrls = (req) => (req.files || []).map(file => file.location).filter(Boolean);
 
@@ -29,7 +28,7 @@ function readIds(value) {
     if (typeof value === 'string') {
         try { list = JSON.parse(value); } catch { list = value.split(','); }
     }
-    return (Array.isArray(list) ? list : [list]).map(v => Number(v)).filter(n => Number.isInteger(n) && (n > 0 || n === -1));
+    return (Array.isArray(list) ? list : [list]).map(v => Number(v)).filter(n => Number.isInteger(n) && n > 0);
 }
 
 // The columns an item form writes. `previous` keeps the public point when the pin didn't move.
@@ -53,21 +52,12 @@ async function editListing(req, res) {
     try {
         const previous = await findListingBasics(id);
         if (!previous || previous.owner_id !== req.user.id) return res.status(404).json({ error: 'Listing not found' });
+        if (previous.status === 'removed') return res.status(400).json({ error: REMOVED_MESSAGE });
 
         // Photos: remove the ones the seller took off, add the new ones at the end (10 at most)
-        let removeIds = readIds(req.body.remove_photo_ids);
+        const photoIds = previous.photos.map(p => p.id);
+        const removeIds = readIds(req.body.remove_photo_ids).filter(photoId => photoIds.includes(photoId));
         const newPhotoUrls = uploadedUrls(req);
-        let photoIds = previous.photos.map(p => p.id);
-        if (!photoIds.length && previous.photo) {
-            // an older item with its photo only in `photo`: id -1 means "that one"
-            if (removeIds.includes(-1)) {
-                await updateListing({ id, owner_id: req.user.id, data: { photo: null } });
-            } else {
-                const row = await movePhotoToTable(previous);
-                if (row) photoIds = [row.id];
-            }
-        }
-        removeIds = removeIds.filter(photoId => photoIds.includes(photoId));
         const photoCount = photoIds.length - removeIds.length + newPhotoUrls.length;
         if (photoCount > MAX_ITEM_PHOTOS) {
             const error = `An item can have at most ${MAX_ITEM_PHOTOS} photos`;
@@ -101,7 +91,7 @@ async function uploadListing(req, res) {
             ...itemData(input.value, null),
         }, uploadedUrls(req));
         req.log.info({ listingId: listing.id }, 'listing created');
-        res.status(201).json({ message: 'Listing created', listing: toListingDto(listing, { viewerId: req.user.id }) });
+        res.status(201).json({ message: 'Listing created', listing: toListingDto(listing, { viewerId: req.user.id, full: true }) });
     } catch (err) {
         req.log.error({ err }, 'failed to create listing');
         res.status(500).json({ error: 'Failed to create listing' });
@@ -111,7 +101,7 @@ async function uploadListing(req, res) {
 // The Prisma query for the browse filters (exported for tests).
 // Only items still for sale; with a viewer, not their own items.
 function buildBrowse(filters, viewerId) {
-    const where = { status: 'available' };
+    const where = { type: 'market', status: 'live', ...OWNER_NOT_BLOCKED };
     if (viewerId) where.owner_id = { not: viewerId };
     if (filters.search) {
         where.OR = [
@@ -119,8 +109,8 @@ function buildBrowse(filters, viewerId) {
             { description: { contains: filters.search, mode: 'insensitive' } },
         ];
     }
-    if (filters.categories.length) where.category = { in: filters.categories };
-    if (filters.conditions.length) where.condition = { in: filters.conditions };
+    if (filters.categories.length) where.market = { category: { in: filters.categories } };
+    if (filters.conditions.length) where.market = { ...where.market, condition: { in: filters.conditions } };
     if (filters.min !== null || filters.max !== null) {
         where.price = {};
         if (filters.min !== null) where.price.gte = filters.min;
@@ -128,12 +118,12 @@ function buildBrowse(filters, viewerId) {
     }
     if (filters.city) where.city = { equals: filters.city, mode: 'insensitive' };
     const orderBy = filters.sort === 'price_asc'
-        ? [{ price: 'asc' }, { date: 'desc' }]
+        ? [{ price: 'asc' }, { created_at: 'desc' }]
         : filters.sort === 'price_desc'
-            ? [{ price: 'desc' }, { date: 'desc' }]
+            ? [{ price: 'desc' }, { created_at: 'desc' }]
             : filters.sort === 'oldest'
-                ? [{ date: 'asc' }, { id: 'asc' }]
-                : [{ date: 'desc' }, { id: 'desc' }];
+                ? [{ created_at: 'asc' }, { id: 'asc' }]
+                : [{ created_at: 'desc' }, { id: 'desc' }];
     return { where, orderBy, skip: (filters.page - 1) * PAGE_SIZE, take: PAGE_SIZE };
 }
 
@@ -173,14 +163,14 @@ async function showListing(req, res) {
 
     try {
         const listing = await findListing(id, req.user.id);
-        if (!listing) return res.status(404).json({ error: 'This item is no longer available.' });
+        if (!listing || (!isPublic(listing) && listing.owner_id !== req.user.id)) return res.status(404).json({ error: 'This item is no longer available.' });
 
         const [reviews, rating] = await Promise.all([
             listReviewsAbout(listing.owner_id, { take: 20 }),
             ratingSummary({ reviewee_id: listing.owner_id }),
         ]);
         res.json({
-            ...toListingDto(listing, { viewerId: req.user.id }),
+            ...toListingDto(listing, { viewerId: req.user.id, full: true }),
             seller: toSellerDto(listing.owner, { ageFrom, rating }),
             seller_reviews: reviews.map(toReviewDto),
         });
@@ -201,13 +191,13 @@ async function contactSeller(req, res) {
 
     try {
         const item = await findListingBasics(id);
-        if (!item) return res.status(404).json({ error: 'This item is no longer available.' });
+        if (!isPublic(item)) return res.status(404).json({ error: 'This item is no longer available.' });
         if (item.owner_id === req.user.id) return res.status(400).json({ error: 'This is your own item' });
         // a sold item can't start new first messages; the chat itself still opens
-        if (item.status === 'sold' && text) return res.status(400).json({ error: 'This item has been sold.' });
+        if (item.status === 'done' && text) return res.status(400).json({ error: 'This item has been sold.' });
 
         const chatId = await openChat({ user1_id: req.user.id, user2_id: item.owner_id });
-        await addChatTopic({ chat_id: chatId, market_item_id: item.id, started_by: req.user.id });
+        await addChatTopic({ chat_id: chatId, post_id: item.id, started_by: req.user.id });
         const content = itemMessage(item, text);
         if (content) {
             const { message, receiverId } = await sendChatMessage({ chatId, senderId: req.user.id, content });
@@ -226,18 +216,14 @@ async function contactSeller(req, res) {
 async function changeItemStatus(req, res) {
     const id = toId(req.params.listingId);
     if (!id) return res.status(400).json({ error: 'Invalid listing' });
-    const status = req.body?.status;
-    if (!STATUSES.includes(status)) return res.status(400).json({ error: 'Choose "sold" or "available".' });
+    const status = storedStatus('market', req.body?.status);
+    if (!['live', 'done'].includes(status)) return res.status(400).json({ error: 'Choose "sold" or "available".' });
 
     try {
-        const result = await updateListing({
-            id,
-            owner_id: req.user.id,
-            data: { status, sold_at: status === 'sold' ? new Date() : null },
-        });
+        const result = await setItemStatus({ id, owner_id: req.user.id, status });
         if (result.count === 0) return res.status(404).json({ error: 'Listing not found' });
         req.log.info({ listingId: id, status }, 'listing status changed');
-        res.json({ message: status === 'sold' ? 'Marked as sold' : 'Back on the marketplace', status });
+        res.json({ message: status === 'done' ? 'Marked as sold' : 'Back on the marketplace', status: pageStatus('market', status) });
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to change listing status');
         res.status(500).json({ error: 'Failed to update listing' });
@@ -250,9 +236,9 @@ async function likeItem(req, res) {
     if (!id) return res.status(400).json({ error: 'Invalid listing' });
     try {
         const item = await findListingBasics(id);
-        if (!item) return res.status(404).json({ error: 'This item is no longer available.' });
+        if (!isPublic(item)) return res.status(404).json({ error: 'This item is no longer available.' });
         if (item.owner_id === req.user.id) return res.status(400).json({ error: 'This is your own item' });
-        await saveItem(req.user.id, id);
+        await savePost(req.user.id, id);
         res.json({ is_saved: true });
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to like item');
@@ -264,7 +250,7 @@ async function unlikeItem(req, res) {
     const id = toId(req.params.listingId);
     if (!id) return res.status(400).json({ error: 'Invalid listing' });
     try {
-        await unsaveItem(req.user.id, id);
+        await unsavePost(req.user.id, id);
         res.json({ is_saved: false });
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to unlike item');
@@ -291,7 +277,7 @@ async function showListingsPublic(req, res) {
     try {
         const { items, total } = await searchListings(buildBrowse(filters, null));
         res.json({
-            items: items.map(toGuestItemDto),
+            items: items.map(item => toGuestItemDto(item)),
             total,
             page: filters.page,
             pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
@@ -309,8 +295,8 @@ async function showListingPublic(req, res) {
     if (!id) return res.status(400).json({ error: 'Invalid listing' });
     try {
         const listing = await findListing(id, null);
-        if (!listing) return res.status(404).json({ error: 'This item is no longer available.' });
-        res.json(toGuestItemDto(listing));
+        if (!isPublic(listing)) return res.status(404).json({ error: 'This item is no longer available.' });
+        res.json(toGuestItemDto(listing, { full: true }));
     } catch (err) {
         req.log.error({ err, listingId: id }, 'failed to load public listing');
         res.status(500).json({ error: 'Failed to load this item' });

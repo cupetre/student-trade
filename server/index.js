@@ -3,7 +3,6 @@ require('dotenv').config({ quiet: true });
 const http = require('http');
 const express = require('express');
 const cors = require('cors');
-const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 
 const logger = require('./lib/logger');
@@ -11,6 +10,7 @@ const prisma = require('./lib/prisma');
 const { requestLogger } = require('./lib/requestLogger');
 const { notFound, errorHandler, attachRequestIdToServerErrors } = require('./lib/errors');
 const { logConfiguration, checkDatabase } = require('./lib/startup');
+const { readSession } = require('./lib/session');
 const { ChatError, sendChatMessage, userRoom } = require('./services/messageService');
 
 const userRoutes = require('./routes/userRoutes.js');
@@ -21,6 +21,7 @@ const publicRoutes = require('./routes/publicRoutes.js');
 const housingRoutes = require('./routes/housingRoutes.js');
 const settleRoutes = require('./routes/settleRoutes.js');
 const serviceRoutes = require('./routes/serviceRoutes.js');
+const adminRoutes = require('./routes/adminRoutes.js');
 
 const socketLog = logger.createLogger('socket');
 
@@ -53,7 +54,7 @@ app.use(express.json({ limit: '100kb' }));
 // ---------- live chat (Socket.io) ----------
 
 // Only logged-in users may open a socket: the page sends its login token.
-io.use((socket, next) => {
+io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token) {
         socketLog.warn({ ip: socket.handshake.address }, 'socket refused: no token');
@@ -61,11 +62,16 @@ io.use((socket, next) => {
     }
 
     try {
-        socket.user = jwt.verify(token, process.env.JWT_SECRET);
+        const { user, code } = await readSession(token);
+        if (!user) {
+            socketLog.warn({ ip: socket.handshake.address, code }, 'socket refused');
+            return next(new Error('Invalid token'));
+        }
+        socket.user = user;
         next();
-    } catch {
-        socketLog.warn({ ip: socket.handshake.address }, 'socket refused: invalid or expired token');
-        next(new Error('Invalid token'));
+    } catch (err) {
+        socketLog.error({ err }, 'socket login check failed');
+        next(new Error('Login check failed'));
     }
 });
 
@@ -119,6 +125,7 @@ app.use('/api/public', publicRoutes);
 app.use('/api/housing', housingRoutes);
 app.use('/api/settle', settleRoutes);
 app.use('/api/services', serviceRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/uploads', express.static('uploads'));
 
 // Health check for monitoring/uptime tools: is the API up and can it reach the database?

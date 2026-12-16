@@ -2,7 +2,6 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import AppNav from '../../components/AppNav.jsx';
 import { useT } from '../../lib/i18n';
-import { useCurrentUser } from '../../lib/useCurrentUser';
 import '../SettleInPage.css';
 
 // The parts of Settle In (Services is its own platform since Dec 2026). The ones without `to` aren't built yet: they show
@@ -19,8 +18,6 @@ const TABS = [
 // Top bar + the Settle In tab row + the page
 const SettleLayout = ({ children, wide = false }) => {
     const t = useT();
-    const { user } = useCurrentUser();
-    const admin = user?.role === 'admin';
 
     return (
         <div className="si-shell">
@@ -36,11 +33,6 @@ const SettleLayout = ({ children, wide = false }) => {
                             {t(tab.label)} <span className="si-soon">{t('Soon')}</span>
                         </span>
                     )))}
-                    {admin && (
-                        <NavLink to="/settle-in/admin" className={({ isActive }) => `si-tab si-tab--admin${isActive ? ' is-active' : ''}`}>
-                            {t('Editor')}
-                        </NavLink>
-                    )}
                 </div>
             </nav>
             <main className={`si-page${wide ? ' si-page--wide' : ''}`}>{children}</main>

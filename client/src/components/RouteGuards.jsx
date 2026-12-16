@@ -32,6 +32,14 @@ export function HostsOrStudents({ children }) {
     return children;
 }
 
+// The admin page. The server checks every request again (requireAdmin).
+export function AdminOnly({ children }) {
+    const { user, loading } = useCurrentUser();
+    if (loading) return null;
+    if (user?.role !== 'admin') return <Navigate to={homeFor(user)} replace />;
+    return children;
+}
+
 // Login and register. Someone who is already logged in goes straight to the app.
 export function PublicOnly({ children }) {
     if (isLoggedIn()) {

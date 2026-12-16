@@ -181,11 +181,11 @@ test('only admins get past the admin check', async () => {
 });
 
 test('cost: a city’s own number replaces the everywhere-number', async () => {
-    prisma.housingListing = {
+    prisma.post = {
         findMany: async (q) => (q.distinct ? [{ city: 'Koper' }] : [
-            { property_type: 'room_in_flat', rent_per_person: 250, utilities_included: true },
-            { property_type: 'room_in_flat', rent_per_person: 270, utilities_included: true },
-            { property_type: 'room_in_flat', rent_per_person: 300, utilities_included: true },
+            { price: 250, housing: { property_type: 'room_in_flat', utilities_included: true } },
+            { price: 270, housing: { property_type: 'room_in_flat', utilities_included: true } },
+            { price: 300, housing: { property_type: 'room_in_flat', utilities_included: true } },
         ]),
     };
     const row = (over) => ({ id: 1, city: null, category: 'food', option: 'boni', low: 1, typical: 2, high: 3, label: { en: 'x' }, source_title: 's', source_url: 'https://s', last_checked: new Date('2026-11-18'), ...over });

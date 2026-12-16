@@ -29,7 +29,8 @@ const {
     RESEND_COOLDOWN_SECONDS,
 } = require('../lib/verification');
 const { normalizeEmail, isAllowedEmailDomain } = require('../lib/emailDomain');
-const { isMember, readUses } = require('../lib/accounts');
+const { isMember, readUses, useStatus, pageUseStatus } = require('../lib/accounts');
+const { BLOCKED_MESSAGE } = require('../lib/session');
 const { googleClientId, readGoogleCredential, decideGoogleLogin, confirmsOwner } = require('../lib/googleLogin');
 
 // index.js refuses to start without JWT_SECRET, so it's always set here
@@ -102,10 +103,6 @@ async function register(req, res, role, defaultUses = []) {
 
     const { token, tokenHash, expiresAt, sentAt } = createVerificationToken();
 
-    // In development people renting out places are approved straight away
-    // (HOUSING_AUTO_APPROVE=true); in production they wait until you approve them.
-    const landlordStatus = uses.includes('housing') ? newHostStatus() : null;
-
     try {
         await registerUserData({
             fullname,
@@ -115,9 +112,8 @@ async function register(req, res, role, defaultUses = []) {
             verificationExpiresAt: expiresAt,
             verificationSentAt: sentAt,
             role,
-            landlordStatus,
             phone: role === 'member' ? phone : null,
-            providerProfile: uses.includes('services'),
+            uses,
         });
         req.log.info({ email, role, uses }, 'user registered (unverified)');
     } catch (err) {
@@ -157,10 +153,6 @@ function registerMember(req, res) {
     return register(req, res, 'member', ['housing']);
 }
 
-function newHostStatus() {
-    return process.env.HOUSING_AUTO_APPROVE === 'true' ? 'approved' : 'pending';
-}
-
 // PUT /api/users/me/uses { housing: true, services: true }: a member turns on
 // renting out places or offering services. Turning something off isn't offered
 // yet (their listings and services would need somewhere to go).
@@ -174,7 +166,7 @@ async function turnOnMyUses(req, res) {
         if (!isMember(me)) {
             return res.status(400).json({ error: 'Student accounts already have everything for students. Services can be offered straight from Services.' });
         }
-        await turnOnUses(req.user.id, { housing, services, landlordStatus: newHostStatus() });
+        await turnOnUses(req.user.id, [housing && 'housing', services && 'services'].filter(Boolean));
         req.log.info({ userId: req.user.id, housing, services }, 'member turned on uses');
         res.json(profileResponse(await viewInformation(req.user.id)));
     } catch (err) {
@@ -183,11 +175,22 @@ async function turnOnMyUses(req, res) {
     }
 }
 
-// The logged-in account as the app reads it: the provider profile's status is flattened
+// The logged-in account as the app reads it: what they use Sidro for becomes
+// landlord_status and provider_status (pending / approved / rejected, null = off),
+// with the reason when it was rejected
 function profileResponse(info) {
     if (!info) return info;
-    const { providerProfile, hashedpassword, ...rest } = info;
-    return { ...rest, has_password: Boolean(hashedpassword), provider_status: providerProfile ? providerProfile.status : null };
+    const { providerProfile, uses, hashedpassword, ...rest } = info;
+    const reason = (use) => (uses || []).find((u) => u.use === use && u.status === 'rejected')?.reject_reason || null;
+    return {
+        ...rest,
+        has_password: Boolean(hashedpassword),
+        landlord_status: pageUseStatus(useStatus(info, 'housing')),
+        landlord_reason: reason('housing'),
+        // students need no approval: a profile is enough
+        provider_status: isMember(info) ? pageUseStatus(useStatus(info, 'services')) : providerProfile ? 'approved' : null,
+        provider_reason: reason('services'),
+    };
 }
 
 function loginToken(user) {
@@ -233,6 +236,11 @@ async function loginUser(req, res) {
             });
         }
 
+        if (loggedUser.blocked_at) {
+            req.log.info({ userId: loggedUser.id }, 'login refused: account blocked');
+            return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'ACCOUNT_BLOCKED' });
+        }
+
         const token = loginToken(loggedUser);
 
         req.log.info({ userId: loggedUser.id }, 'user logged in');
@@ -271,6 +279,7 @@ async function googleLogin(req, res) {
 
         if (decision !== 'new') {
             const user = byGoogleId || byEmail;
+            if (user.blocked_at) return res.status(403).json({ error: BLOCKED_MESSAGE, code: 'ACCOUNT_BLOCKED' });
             if (decision === 'connect') await connectGoogle(user.id, google.googleId);
             if (decision === 'claim') await claimWithGoogle(user.id, google);
             req.log.info({ userId: user.id, decision }, 'user logged in with Google');
@@ -292,8 +301,7 @@ async function googleLogin(req, res) {
             email: google.email,
             fullname,
             phone: typeof body.phone === 'string' ? body.phone.trim().slice(0, 50) || null : null,
-            landlordStatus: uses.includes('housing') ? newHostStatus() : null,
-            providerProfile: uses.includes('services'),
+            uses,
         });
         req.log.info({ userId: user.id, uses }, 'member registered with Google');
         res.status(201).json({ token: loginToken(user) });

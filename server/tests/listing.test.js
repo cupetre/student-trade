@@ -26,7 +26,7 @@ test('an invalid item id is a 400', async () => {
 });
 
 test('a missing item is a 404 with a readable message', async () => {
-    prisma.listingItem = { findUnique: async () => null };
+    prisma.post = { findUnique: async () => null };
     const res = fakeRes();
     await showListing({ params: { listingId: '7' }, user: { id: 9 }, log: silentLog }, res);
     assert.equal(res.statusCode, 404);
@@ -35,11 +35,11 @@ test('a missing item is a 404 with a readable message', async () => {
 
 test('an item comes back with the seller, their reviews, and no exact pin for buyers', async () => {
     let asked;
-    prisma.listingItem = {
+    prisma.post = {
         findUnique: async (query) => {
             asked = query;
             return {
-                id: 7, owner_id: 3, title: 'Desk chair', price: '15.00',
+                id: 7, type: 'market', status: 'live', owner_id: 3, title: 'Desk chair', price: '15.00', market: { post_id: 7, category: 'furniture' },
                 latitude: 45.5481, longitude: 13.7302, public_latitude: 45.5491, public_longitude: 13.7288,
                 owner: {
                     id: 3, fullname: 'Marko K.', profile_picture: null, role: 'student',
@@ -55,7 +55,9 @@ test('an item comes back with the seller, their reviews, and no exact pin for bu
     const res = fakeRes();
     await showListing({ params: { listingId: '7' }, user: { id: 9 }, log: silentLog }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(asked.where.id, 7);
+    assert.deepEqual(asked.where, { id: 7, type: 'market' }, 'a place or service with this number is not an item');
+    assert.equal(res.body.category, 'furniture');
+    assert.equal(res.body.status, 'available');
     assert.equal(res.body.owner_name, 'Marko K.');
     assert.equal(res.body.price, 15);
     assert.deepEqual(res.body.location, { latitude: 45.5491, longitude: 13.7288, approximate: true });
@@ -69,10 +71,15 @@ test('an item comes back with the seller, their reviews, and no exact pin for bu
 });
 
 test('the seller gets their own exact pin back', async () => {
-    prisma.listingItem = {
-        findUnique: async () => ({ id: 7, owner_id: 3, title: 'Desk', price: '1', latitude: 45.5, longitude: 13.7, public_latitude: 45.501, public_longitude: 13.701, owner: { id: 3, fullname: 'M', role: 'student' } }),
+    prisma.post = {
+        findUnique: async () => ({ id: 7, type: 'market', status: 'removed', admin_note: 'Not allowed here', owner_id: 3, title: 'Desk', price: '1', latitude: 45.5, longitude: 13.7, public_latitude: 45.501, public_longitude: 13.701, owner: { id: 3, fullname: 'M', role: 'student' } }),
     };
     const res = fakeRes();
     await showListing({ params: { listingId: '7' }, user: { id: 3 }, log: silentLog }, res);
     assert.deepEqual(res.body.exact_location, { latitude: 45.5, longitude: 13.7 });
+    assert.equal(res.body.admin_note, 'Not allowed here', 'and why it was taken down');
+
+    const buyer = fakeRes();
+    await showListing({ params: { listingId: '7' }, user: { id: 9 }, log: silentLog }, buyer);
+    assert.equal(buyer.statusCode, 404, 'a removed item is gone for everyone else');
 });
