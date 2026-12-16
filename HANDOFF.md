@@ -3,6 +3,13 @@
 Where the work stands, so the next session can pick it up. Delete this file once everything below is done
 and `DESIGN.md` is updated.
 
+## Proposed, waiting for Hristijan's yes (16 December 2026)
+
+One shared `Post` table for marketplace, housing and services, then an admin page at `/admin`.
+Read `Sidro Data Model.html` (diagram, what moves where, backup, order of work) and `docs/new-data-model.prisma`.
+Nothing of it is built: the app runs on `server/prisma/schema.prisma`. The local database is backed up outside the repo
+(never commit a backup: the repo is public).
+
 ## The decision
 
 Instead of separate "landlord" and "service provider" accounts, there is **one non-student account type, `member`**.
