@@ -1,6 +1,7 @@
 // Made-up demo data so the local app doesn't look empty: students, members,
 // marketplace items, services and cost-of-living numbers.
 //   node scripts/seed-demo.js           adds the demo data (removes the old demo data first)
+//   node scripts/seed-demo.js --chats   only (re)writes the demo conversations, the rest stays
 //   node scripts/seed-demo.js --remove  removes it again
 // Every demo account has an email starting with "demo-", so removing them
 // also removes their items and services (cascade). Demo cost numbers have a
@@ -165,6 +166,60 @@ const COSTS_KOPER = [
     ['transport', 'bus', 0, 0, 10, 'City bus (free in Koper)', 'Mestni avtobus (v Kopru brezplačen)'],
 ];
 
+// ---------- conversations ----------
+
+// Marko's inbox: [person, about (the start of an item's or service's title), messages].
+// "me" = Marko. Messages without an answer from Marko at the end are unread when `unread` is set.
+const CHATS = [
+    ['ana', 'IKEA desk', [['me', 'Hi Ana! Is the desk still available?'], ['ana', 'Hey Marko, yes it is 🙂'], ['me', 'Great. Does it come apart? I only have a small car.'], ['ana', 'The legs come off, takes five minutes. I can lend you the tool.'], ['me', 'Perfect. Would Saturday around 11 work?'], ['ana', 'Saturday at 11 is good. I’ll send you the exact entrance in the morning.']], true],
+    ['luka', 'City bike', [['me', 'Hi, can I try the bike before I buy it?'], ['luka', 'Sure, come by Semedela after 5 any day.'], ['me', 'Tomorrow at 17:30?'], ['luka', 'Deal.'], ['me', 'See you then!']]],
+    ['elena', 'Slovenian for beginners', [['me', 'Is the workbook already filled in?'], ['elena', 'Only the first two units, in pencil.'], ['elena', 'I can erase them for you if you want.']], true],
+    ['amina', 'Rice cooker', [['me', 'Hello! I’d take the rice cooker.'], ['amina', 'Super, it’s in Izola. Do you want me to bring it to Koper on Thursday?'], ['me', 'That would be amazing, thank you.']]],
+    ['oleh', 'Monitor 24', [['oleh', 'Hi, I saw your ThinkPad. Would you swap it for the monitor plus some money?'], ['me', 'Maybe, how much were you thinking?'], ['oleh', '200 € and the monitor.']], true],
+    ['priya', 'Acoustic guitar', [['me', 'Is the guitar good for a beginner?'], ['priya', 'Yes, I learned on it. The strings are soft.']]],
+    ['nikola', 'Van and two hands', [['me', 'Hi Nikola, do you also drive Koper to Ljubljana?'], ['nikola', 'I do. Weekends are easier for me.'], ['me', 'It’s one bed, a desk and six boxes.'], ['nikola', 'That’s about three hours with loading, so 60 €.']]],
+    ['sara', 'Slovenian for beginners', [['me', 'Do you teach online in the evenings?'], ['sara', 'Yes, Mondays and Wednesdays after 18:00.']]],
+    ['giulia', 'Bookshelf', [['giulia', 'Ciao! Did you still want the bookshelf? I leave at the end of the month.'], ['me', 'Yes! Can I pick it up on Friday?'], ['giulia', 'Friday is perfect.']]],
+    ['tolmac', 'Certified translation', [['me', 'Good afternoon, I need my birth certificate translated from Macedonian.'], ['tolmac', 'Good afternoon. One page is 30 €, ready in three working days. You can send a scan first.'], ['me', 'Thank you, I’ll send it today.']]],
+    ['selitve', 'Student move', [['me', 'Is the price the same on a Sunday?'], ['selitve', 'Yes, students pay the weekday price on any day.']]],
+    ['ucitelj', 'Slovenian course', [['me', 'When does the next group start?'], ['ucitelj', 'On 12 January. There are two places left.']]],
+];
+const MARKO_LIKES = ['Canon EOS', 'Raspberry Pi', 'Office chair', 'Yoga mat', 'Small fridge', 'Standing mirror'];
+
+async function seedChats() {
+    const people = await prisma.user.findMany({ where: { email: { startsWith: 'demo-' } }, select: { id: true, email: true } });
+    const idOf = (key) => people.find((p) => p.email.startsWith(`demo-${key}@`))?.id;
+    const me = idOf('marko');
+    if (!me) throw new Error('Run the script without --chats first: there are no demo accounts yet.');
+    const demoIds = people.map((p) => p.id);
+    // only conversations between two demo accounts: yours stay
+    await prisma.chat.deleteMany({ where: { user1_id: { in: demoIds }, user2_id: { in: demoIds } } });
+
+    for (const [i, [key, about, messages, unread]] of CHATS.entries()) {
+        const other = idOf(key);
+        const start = { startsWith: about };
+        const item = await prisma.listingItem.findFirst({ where: { owner_id: other, title: start } });
+        const service = item ? null : await prisma.serviceOffer.findFirst({ where: { owner_id: other, title: start } });
+        const last = Date.now() - (i === 0 ? 8 * 60 * 1000 : i * 17 * 60 * 60 * 1000);
+        const lastMine = messages.map(([from]) => from).lastIndexOf('me');
+        await prisma.chat.create({ data: {
+            user1_id: me, user2_id: other, date: new Date(last - messages.length * 25 * 60 * 1000),
+            messages: { create: messages.map(([from, content], n) => {
+                const sent_at = new Date(last - (messages.length - 1 - n) * 25 * 60 * 1000);
+                return {
+                    sender_id: from === 'me' ? me : other, receiver_id: from === 'me' ? other : me, content, sent_at,
+                    read_at: unread && n > lastMine ? null : sent_at,
+                };
+            }) },
+            ...(item || service ? { topics: { create: { started_by: me, ...(item ? { market_item_id: item.id } : { service_offer_id: service.id }) } } } : {}),
+        } });
+    }
+
+    const liked = await prisma.listingItem.findMany({ where: { owner_id: { in: demoIds }, OR: MARKO_LIKES.map((title) => ({ title: { startsWith: title } })) } });
+    await prisma.savedItem.createMany({ data: liked.map((item) => ({ user_id: me, item_id: item.id })), skipDuplicates: true });
+    console.log(`Wrote ${CHATS.length} demo conversations for Marko and ${liked.length} liked items.`);
+}
+
 // ---------- run ----------
 
 async function removeDemo() {
@@ -174,6 +229,7 @@ async function removeDemo() {
 }
 
 async function main() {
+    if (process.argv.includes('--chats')) return seedChats();
     const removed = await removeDemo();
     if (process.argv.includes('--remove')) {
         console.log(`Removed ${removed.users} demo accounts (with their items and services) and ${removed.costs} demo cost numbers.`);
@@ -268,6 +324,8 @@ async function main() {
     for (const [i, g] of done.entries()) {
         await prisma.checklistItem.create({ data: { user_id: marko, guide_id: g.id, status: 'done', done_at: daysAgo(30 - i * 6) } });
     }
+
+    await seedChats();
 
     console.log(`Added ${STUDENTS.length} students, ${MEMBERS.length} members and a demo admin, ${ITEMS.length} marketplace items, ${SERVICES.length} services and the demo cost numbers.`);
     console.log('Demo logins: demo-<name>@student.upr.si (e.g. demo-marko, who has a half-done checklist), demo-admin@demo.test. Password: see DEMO_PASSWORD in this script.');

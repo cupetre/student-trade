@@ -16,6 +16,7 @@ import './ChatPage.css';
 import { servicePrice } from './services/serviceOptions';
 
 const MAX_LENGTH = 2000;
+const NAMES_HIDDEN_KEY = 'messagesNamesHidden';
 
 // ---------- dates ----------
 
@@ -71,6 +72,10 @@ const CloseIcon = () => (
 );
 const SendIcon = () => (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="ch-icon"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z" /></svg>
+);
+// A panel with its left part closed or open
+const PanelIcon = () => (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="ch-icon"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M9.5 5v14" /></svg>
 );
 const BackIcon = () => (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="ch-icon"><path d="M15 6l-6 6 6 6" /></svg>
@@ -173,6 +178,23 @@ const ChatPage = () => {
     const [search, setSearch] = useState('');
     const [pane, setPane] = useState('chats'); // narrower screens: "Chats" or "Liked" in the left card
     const wide = useWide('(min-width: 1240px)');
+    // The list of people can shrink to just their pictures; the browser remembers it.
+    // Not on phones, where the list has the whole screen.
+    const roomy = useWide('(min-width: 761px)');
+    const [namesHidden, setNamesHidden] = useState(() => {
+        try { return localStorage.getItem(NAMES_HIDDEN_KEY) === '1'; } catch { return false; }
+    });
+    const rail = roomy && namesHidden;
+    const searchRef = useRef(null);
+    const showNames = (show) => {
+        setNamesHidden(!show);
+        if (!show) setSearch(''); // the search box is hidden too: don't leave people filtered out
+        try { localStorage.setItem(NAMES_HIDDEN_KEY, show ? '0' : '1'); } catch { /* storage blocked: just not remembered */ }
+    };
+    const openSearch = () => {
+        showNames(true);
+        requestAnimationFrame(() => searchRef.current?.focus());
+    };
     const [liked, setLiked] = useState({ items: [], loading: true, error: '' });
     const [likedItems, setLikedItems] = useState([]); // marketplace items the student liked
     const [likedBusy, setLikedBusy] = useState(null); // listing id while its chat is being opened
@@ -542,23 +564,38 @@ const ChatPage = () => {
             <main className={`ch-page ${selectedId ? 'is-open' : ''}`}>
                 <h1 className="ch-title">{t('Messages')}</h1>
 
-                <div className={`ch-frame ${selectedId ? 'is-open' : ''} ${showSideColumn ? 'has-liked' : ''}`}>
+                <div className={`ch-frame ${selectedId ? 'is-open' : ''} ${showSideColumn ? 'has-liked' : ''} ${rail ? 'is-rail' : ''}`}>
                     {/* ---- conversations (and, on narrower screens, liked places) ---- */}
                     <aside className="ch-card ch-list" aria-label={t('Conversations')}>
-                        <div className="ch-search">
+                        {roomy && (
+                            <div className="ch-list-head">
+                                {!rail && <h2>{t('Conversations')}</h2>}
+                                <button type="button" className="ch-tool" onClick={() => showNames(rail)} aria-expanded={!rail}
+                                    aria-label={rail ? t('Show names') : t('Hide names')} title={rail ? t('Show names') : t('Hide names')}>
+                                    <PanelIcon />
+                                </button>
+                                {rail && (
+                                    <button type="button" className="ch-tool" onClick={openSearch} aria-label={t('Search people by name')} title={t('Search people by name')}>
+                                        <SearchIcon />
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        {!rail && <div className="ch-search">
                             <SearchIcon />
                             <label htmlFor="ch-search" className="ch-sr">{pane === 'liked' && showLikedTab ? t('Search what you liked') : t('Search people by name')}</label>
                             <input
                                 id="ch-search"
+                                ref={searchRef}
                                 type="search"
                                 placeholder={pane === 'liked' && showLikedTab ? t('Search what you liked') : t('Search by name')}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 autoComplete="off"
                             />
-                        </div>
+                        </div>}
 
-                        {showLikedTab && (
+                        {showLikedTab && !rail && (
                             <div className="ch-switch" role="tablist" aria-label={t('Show')}>
                                 <button type="button" role="tab" aria-selected={pane === 'chats'} className={pane === 'chats' ? 'is-active' : ''} onClick={() => setPane('chats')}>
                                     {t('Chats')}
@@ -569,11 +606,11 @@ const ChatPage = () => {
                             </div>
                         )}
 
-                        {showLikedTab && pane === 'liked' ? likedList : (
+                        {showLikedTab && !rail && pane === 'liked' ? likedList : (
                             <>
                                 {listState.loading && <p className="ch-list-note">{t('Loading…')}</p>}
                                 {listState.error && <div className="hs-alert hs-alert--error ch-list-note" role="alert">{listState.error}</div>}
-                                {!listState.loading && chats.length === 0 && !listState.error && (
+                                {!listState.loading && chats.length === 0 && !listState.error && !rail && (
                                     <p className="ch-list-note">{t('No conversations yet. Message the owner of a place you liked to start one.')}</p>
                                 )}
                                 {query && chats.length > 0 && visibleChats.length === 0 && (
@@ -588,8 +625,9 @@ const ChatPage = () => {
                                                 <button type="button"
                                                     className={`ch-item ${chat.chat_id === selectedId ? 'is-active' : ''} ${isUnread ? 'is-unread' : ''}`}
                                                     aria-current={chat.chat_id === selectedId ? 'true' : undefined}
+                                                    title={rail ? chat.owner_of_post_fullname || t('A user') : undefined}
                                                     onClick={() => openChat(chat.chat_id)}>
-                                                    <Avatar src={resolveMediaUrl(chat.owner_of_post_photo)} name={chat.owner_of_post_fullname} size={52} />
+                                                    <Avatar src={resolveMediaUrl(chat.owner_of_post_photo)} name={chat.owner_of_post_fullname} size={54} />
                                                     <span className="ch-item-text">
                                                         <span className="ch-item-top">
                                                             <span className="ch-item-name">{chat.owner_of_post_fullname || t('A user')}</span>
@@ -628,7 +666,7 @@ const ChatPage = () => {
                             <>
                                 <header className="ch-thread-head">
                                     <button type="button" className="ch-back" onClick={backToList} aria-label={t('All messages')}><BackIcon /></button>
-                                    <Avatar src={resolveMediaUrl(person.photo)} name={person.name} size={44} />
+                                    <Avatar src={resolveMediaUrl(person.photo)} name={person.name} size={52} />
                                     <div className="ch-thread-who">
                                         <strong>{person.name}</strong>
                                         {person.id && <Link to={`/users/${person.id}`}>{t('View profile')}</Link>}

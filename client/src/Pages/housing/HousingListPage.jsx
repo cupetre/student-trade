@@ -185,10 +185,7 @@ const HousingListPage = ({ mode = 'browse' }) => {
         <div className="hs-shell">
             <AppNav /><SceneBackdrop />
             <main className="hs-page hs-page--browse">
-                <div className="hs-topbar">
-                    <h1 className="hs-visually-hidden">{saved ? t('Liked listings') : t('Housing')}</h1>
-                    {!guest && <HousingLinks />}
-                </div>
+                <h1 className="hs-visually-hidden">{saved ? t('Liked listings') : t('Housing')}</h1>
 
                 {guest && <GuestStrip text={t('You’re browsing as a guest. Sign up to see who’s renting, read the full details and message them.')} />}
 
@@ -198,6 +195,26 @@ const HousingListPage = ({ mode = 'browse' }) => {
                         {' '}<Link to="/profile/student">{t('Complete it')}</Link>
                     </div>
                 )}
+
+                <div className={`hs-lane ${saved ? 'hs-lane--saved' : ''}`}>
+                    <div className="hs-results-bar">
+                        <p aria-live="polite">
+                            {loading ? t('Loading…') : result.total === 1 ? t('1 place') : t('{n} places', { n: result.total })}
+                        </p>
+                        {!saved && (
+                            <label className="hs-sort">
+                                {t('Sort')}
+                                <select value={params.get('sort') || 'newest'} onChange={(e) => setFilter('sort', e.target.value === 'newest' ? '' : e.target.value)}>
+                                    <option value="newest">{t('Newest')}</option>
+                                    <option value="price_asc">{t('Cheapest first')}</option>
+                                    <option value="price_desc">{t('Most expensive first')}</option>
+                                    <option value="soonest">{t('Available soonest')}</option>
+                                </select>
+                            </label>
+                        )}
+                    </div>
+                    {!guest && <HousingLinks />}
+                </div>
 
                 <div className={`hs-browse ${saved ? 'hs-browse--saved' : ''}`}>
                     {!saved && (
@@ -308,23 +325,6 @@ const HousingListPage = ({ mode = 'browse' }) => {
                     )}
 
                     <section className="hs-browse-main" aria-label={t('Places')}>
-                        <div className="hs-results-bar">
-                            <p aria-live="polite">
-                                {loading ? t('Loading…') : result.total === 1 ? t('1 place') : t('{n} places', { n: result.total })}
-                            </p>
-                            {!saved && (
-                                <label className="hs-sort">
-                                    {t('Sort')}
-                                    <select value={params.get('sort') || 'newest'} onChange={(e) => setFilter('sort', e.target.value === 'newest' ? '' : e.target.value)}>
-                                        <option value="newest">{t('Newest')}</option>
-                                        <option value="price_asc">{t('Cheapest first')}</option>
-                                        <option value="price_desc">{t('Most expensive first')}</option>
-                                        <option value="soonest">{t('Available soonest')}</option>
-                                    </select>
-                                </label>
-                            )}
-                        </div>
-
                         {error && <div className="hs-alert hs-alert--error" role="alert">{error}</div>}
 
                         {!loading && !error && result.items.length === 0 && (

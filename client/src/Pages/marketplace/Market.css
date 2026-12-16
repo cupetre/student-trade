@@ -103,9 +103,15 @@
 }
 .mk-main { min-width: 0; }
 
-.mk-side { position: sticky; top: 16px; }
+.mk-side { position: sticky; top: calc(var(--nav-h) + 16px); }
 .mk-side-toggle { display: none; }
+/* scrolls by itself when it's taller than the window */
 .mk-side-form {
+    max-height: calc(100vh - var(--nav-h) - 32px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-stone) transparent;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 18px;
@@ -114,6 +120,7 @@
     border: 1px solid var(--hs-border);
     border-radius: var(--radius);
 }
+.mk-side-form > * { flex: none; }
 .mk-side-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mk-side-group legend { padding: 0; margin-bottom: 8px; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hs-muted); }
 .mk-check {
@@ -228,7 +235,7 @@
     .mk-browse { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .mk-side { position: static; }
     .mk-side-toggle { display: flex; }
-    .mk-side-form { display: none; margin-top: 8px; }
+    .mk-side-form { display: none; margin-top: 8px; max-height: none; overflow: visible; }
     .mk-side-form.is-open { display: flex; }
     .mk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 }

@@ -222,6 +222,8 @@ const text = {
     "Search what you liked": "Iščite med všečkanim",
     "Search people by name": "Iščite ljudi po imenu",
     "Search by name": "Iščite po imenu",
+    "Hide names": "Skrij imena",
+    "Show names": "Pokaži imena",
     "Show": "Pokaži",
     "Chats": "Pogovori",
     "Liked": "Všečkano",

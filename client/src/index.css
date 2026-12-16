@@ -11,6 +11,7 @@
      profiles, Settle In), so nothing jumps when you switch pages. */
   --page-max: 1480px;
   --page-pad: 20px;
+  --nav-h: 65px;               /* the logged-in top bar, for things that stick below it */
 
   /* Nordic Stone: the only place colours are written as hex codes. The names
      used inside each area (--hs-*, --an-*, --lp-*, --auth-*, --pn-*) point here. */
@@ -146,6 +147,49 @@ button:focus-visible {
     padding: 0 2rem;
   }
 }
+
+/* ---------- Dropdowns: one look on every page ---------- */
+/* Here and not per page, so a new page can't end up with the browser's own arrow.
+   (:not()s make it win over each page's own field styles.) */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235D6470' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px;
+}
+/* With a mouse, in browsers that can: the open list gets our look too, sits right
+   under the box and is never wider than it needs. Phones keep their own picker. */
+@supports (appearance: base-select) {
+  @media (hover: hover) and (pointer: fine) {
+    select:not([multiple]):not([size]),
+    select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+    select:not([multiple]):not([size])::picker-icon { display: none; }
+    select:not([multiple]):not([size]) { display: inline-flex; align-items: center; white-space: nowrap; overflow: hidden; }
+    select:not([multiple]):not([size])::picker(select) {
+      max-height: 320px;
+      margin-block: 4px;
+      padding: 4px;
+      border: 1px solid var(--c-stone);
+      border-radius: var(--radius);
+      background: var(--c-paper);
+      color: var(--c-ink);
+      box-shadow: 0 10px 28px rgba(27, 42, 65, 0.16);
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    select:not([multiple]):not([size]) option { min-height: 36px; padding: 6px 12px; border-radius: var(--radius-sm); }
+    select:not([multiple]):not([size]) option:hover,
+    select:not([multiple]):not([size]) option:focus-visible { background: var(--c-cream); outline: none; }
+    select:not([multiple]):not([size]) option:checked { background: var(--c-blue-light); color: var(--c-blue-dark); font-weight: 700; }
+    select:not([multiple]):not([size]) option:checked:focus-visible { box-shadow: inset 0 0 0 2px var(--c-blue); }
+    select:not([multiple]):not([size]) option::checkmark { display: none; }
+  }
+}
+
 /* ---------- Page transitions (components/PageSlide.jsx) ---------- */
 /* Only the page content slides: the top bars (.pn, .appnav) stay where they are,
    so moving between pages that share a bar feels like one continuous app.

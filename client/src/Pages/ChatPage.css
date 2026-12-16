@@ -21,12 +21,17 @@
 }
 
 .ch-page {
+    /* Messages is one white block: only lines divide it, so they're darker than
+       the beige lines on the rest of the site */
+    --ch-line: color-mix(in srgb, var(--c-ink) 42%, var(--c-paper));
+    --ch-line-soft: color-mix(in srgb, var(--c-ink) 16%, var(--c-paper)); /* between rows */
+    --ch-hover: color-mix(in srgb, var(--c-blue-light) 40%, var(--c-paper));
     max-width: var(--page-max); /* same on every page, see index.css */
     margin: 0 auto;
     padding: 20px var(--page-pad) 24px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
     /* the page fills the window under the top bar; only the lists and the messages scroll */
     flex: 1;
     min-height: 0;
@@ -45,38 +50,45 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 }
 .ch-title {
     margin: 0;
-    font-size: clamp(1.5rem, 3vw, 2rem);
-    line-height: 1.2;
+    font-family: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+    font-weight: 800;
+    font-size: clamp(2rem, 3.4vw, 2.75rem);
+    line-height: 1.1;
     letter-spacing: -0.02em;
     color: var(--hs-text);
 }
 
-/* separate cards with space between them: conversations | open chat | liked listings */
+/* one white block, divided by lines: conversations | open chat | liked listings */
 .ch-frame {
     flex: 1;
     min-height: 420px;
     display: grid;
-    grid-template-columns: 440px minmax(0, 1fr);
-    gap: 16px;
-}
-.ch-frame.has-liked { grid-template-columns: 420px minmax(0, 1fr) 320px; }
-.ch-card {
-    min-height: 0;
-    background: #fff;
-    border: 1px solid var(--hs-border);
-    border-radius: var(--radius);
+    grid-template-columns: 380px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr); /* the lists scroll inside, they never push the block taller */
+    background: var(--c-paper);
+    border: 1px solid var(--ch-line);
+    border-radius: var(--radius-lg);
     overflow: hidden;
+    transition: grid-template-columns 220ms ease;
 }
+.ch-frame.has-liked { grid-template-columns: 360px minmax(0, 1fr) 330px; }
+.ch-frame.is-rail { grid-template-columns: 88px minmax(0, 1fr); }
+.ch-frame.is-rail.has-liked { grid-template-columns: 88px minmax(0, 1fr) 330px; }
+@media (prefers-reduced-motion: reduce) { .ch-frame { transition: none; } }
+.ch-card { min-width: 0; min-height: 0; overflow: hidden; }
+.ch-list { border-right: 1px solid var(--ch-line); }
+.ch-side { border-left: 1px solid var(--ch-line); }
+.ch-chats, .ch-messages, .ch-topics, .ch-liked { scrollbar-width: thin; scrollbar-color: var(--ch-line) transparent; overscroll-behavior: contain; }
 .ch-card-title {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 0;
-    padding: 16px 18px 12px;
-    font-size: 1rem;
+    padding: 16px 18px;
+    font-size: 1.15rem;
     font-weight: 700;
     color: var(--hs-text);
-    border-bottom: 1px solid #EEE8DD;
+    border-bottom: 1px solid var(--ch-line);
 }
 .ch-card-title span {
     padding: 1px 8px;
@@ -93,6 +105,41 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     flex-direction: column;
 }
 
+/* "Conversations" and the button that hides the names */
+.ch-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 77px; /* the same line as the open chat's header */
+    box-sizing: border-box;
+    padding: 12px 14px 12px 18px;
+    border-bottom: 1px solid var(--ch-line);
+}
+.ch-list-head h2 { margin: 0; font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+.ch-tool {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--hs-text);
+    cursor: pointer;
+}
+.ch-tool:hover { background: var(--ch-hover); }
+.ch-tool .ch-icon { width: 22px; height: 22px; }
+
+/* names hidden: only the pictures, with the unread number on top */
+.is-rail .ch-list-head { flex-direction: column; justify-content: center; gap: 2px; padding: 10px 0; }
+.is-rail .ch-chats { padding: 6px; }
+.is-rail .ch-item { justify-content: center; padding: 9px 0; }
+.is-rail .ch-item-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* still read out */
+.is-rail .ch-dot { position: absolute; top: 4px; right: 4px; border: 2px solid var(--c-paper); height: 24px; line-height: 20px; }
+
 /* search */
 .ch-search {
     position: relative;
@@ -104,21 +151,20 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 .ch-search input {
     width: 100%;
     box-sizing: border-box;
-    min-height: 42px;
+    min-height: 46px;
     padding: 9px 12px 9px 36px;
-    border: 1px solid var(--hs-brand-soft);
+    border: 1px solid var(--ch-line);
     border-radius: var(--radius);
-    background: var(--hs-brand-soft); /* same light blue as the selected conversation */
+    background: var(--c-paper);
     color: var(--hs-text);
     font: inherit;
     font-size: 0.95rem;
 }
-.ch-search input::placeholder { color: var(--hs-brand-dark); opacity: 0.8; }
-.ch-search .ch-icon { color: var(--hs-brand-dark); }
+.ch-search input::placeholder { color: var(--hs-muted); opacity: 1; }
 .ch-search input:focus { outline: none; border-color: var(--hs-brand); box-shadow: 0 0 0 3px rgba(60, 110, 145, 0.18); }
 
 /* Chats | Liked (narrower screens) */
-.ch-switch { display: flex; gap: 22px; margin: 0 14px; border-bottom: 1px solid #EEE8DD; }
+.ch-switch { display: flex; gap: 22px; margin: 0 14px; border-bottom: 1px solid var(--ch-line); }
 .ch-switch button {
     position: relative;
     padding: 8px 0 10px;
@@ -134,8 +180,7 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 .ch-switch button.is-active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: #C2305A; }
 
 .ch-list-note { margin: 10px 18px; color: var(--hs-muted); font-size: 0.92rem; }
-.ch-chats,
-.ch-liked ul {
+.ch-chats {
     list-style: none;
     margin: 0;
     padding: 6px 8px 12px;
@@ -143,7 +188,7 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     flex: 1;
     min-height: 0;
 }
-.ch-chats li + li { border-top: 1px solid #F1ECE3; }
+.ch-chats li + li { border-top: 1px solid var(--ch-line-soft); }
 .ch-item {
     position: relative;
     display: flex;
@@ -159,22 +204,22 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     text-align: left;
     cursor: pointer;
 }
-.ch-item:hover { background: var(--hs-bg); }
+.ch-item:hover { background: var(--ch-hover); }
 .ch-item.is-active { background: var(--hs-brand-soft); }
 .ch-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ch-item-top { display: flex; align-items: baseline; gap: 8px; }
 .ch-item-name {
     flex: 1;
     min-width: 0;
-    font-size: 1.02rem;
+    font-size: 1.08rem;
     font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.ch-item-time { flex: none; font-size: 0.78rem; color: var(--hs-muted); }
+.ch-item-time { flex: none; font-size: 0.82rem; color: var(--hs-muted); }
 .ch-item-preview {
-    font-size: 0.92rem;
+    font-size: 0.98rem;
     color: var(--hs-muted);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -222,12 +267,14 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 18px;
-    border-bottom: 1px solid var(--hs-border);
+    min-height: 77px;
+    box-sizing: border-box;
+    padding: 12px 22px;
+    border-bottom: 1px solid var(--ch-line);
 }
 .ch-thread-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.ch-thread-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-thread-who a { font-size: 0.85rem; color: var(--hs-brand); font-weight: 600; text-decoration: none; }
+.ch-thread-who strong { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-thread-who a { font-size: 0.92rem; color: var(--hs-brand); font-weight: 600; text-decoration: none; }
 .ch-thread-who a:hover { text-decoration: underline; }
 .ch-back {
     display: none;
@@ -242,7 +289,7 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     align-items: center;
     justify-content: center;
 }
-.ch-back:hover { background: #F1EEE7; }
+.ch-back:hover { background: var(--ch-hover); }
 .ch-review-btn { flex: none; }
 
 /* short confirmation (e.g. "Review submitted"): sits above the composer, closes itself after 4 s */
@@ -280,10 +327,11 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 
 /* ---------- right column: about this chat, then liked listings ---------- */
 
-.ch-side { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
-.ch-side > .ch-liked-col { flex: 1; min-height: 0; overflow-y: auto; }
+.ch-side { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.ch-side > .ch-liked-col { flex: 1; min-height: 0; }
 
 .ch-about { flex: none; }
+.ch-about + .ch-liked-col { border-top: 1px solid var(--ch-line); }
 .ch-topics { list-style: none; margin: 0; padding: 6px; max-height: 300px; overflow-y: auto; }
 .ch-topic {
     display: grid;
@@ -295,10 +343,10 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     color: inherit;
     text-decoration: none;
 }
-.ch-topic:hover { background: var(--hs-bg); }
+.ch-topic:hover { background: var(--ch-hover); }
 .ch-topic:focus-visible { outline: 3px solid #C2305A; outline-offset: -1px; }
-.ch-topics li + li .ch-topic { border-top: 1px solid #F1ECE3; border-radius: 0; }
-.ch-topic-photo { width: 72px; height: 72px; border: 1px solid #DDD4C5; border-radius: var(--radius-sm); overflow: hidden; background: #EEEAE2; }
+.ch-topics li + li .ch-topic { border-top: 1px solid var(--ch-line-soft); border-radius: 0; }
+.ch-topic-photo { width: 72px; height: 72px; border: 1px solid var(--ch-line-soft); border-radius: var(--radius-sm); overflow: hidden; background: var(--ch-hover); }
 .ch-topic-photo img, .ch-topic-photo > span { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ch-topic-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ch-topic-kind { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hs-muted); }
@@ -312,9 +360,8 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     align-items: baseline;
     gap: 8px;
     padding: 8px 18px;
-    border-bottom: 1px solid #EEE8DD;
-    background: var(--hs-brand-soft);
-    font-size: 0.9rem;
+    border-bottom: 1px solid var(--ch-line);
+    font-size: 0.95rem;
     min-width: 0;
 }
 .ch-about-bar > span { flex: none; font-weight: 600; color: var(--hs-brand-dark); }
@@ -324,7 +371,10 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 /* ---------- liked listings ---------- */
 
 .ch-liked-col { display: flex; flex-direction: column; }
-.ch-liked { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* places and items scroll together, as one list under the title */
+.ch-liked { flex: 1; min-height: 0; overflow-y: auto; }
+.ch-liked ul { list-style: none; margin: 0; padding: 4px 8px; }
+.ch-liked ul:empty { display: none; }
 .ch-liked-empty { margin: 16px 18px; color: var(--hs-muted); font-size: 0.92rem; }
 .ch-liked-empty p { margin: 0 0 8px; }
 .ch-like {
@@ -334,8 +384,8 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     gap: 6px 12px;
     padding: 12px 10px;
 }
-.ch-like + .ch-like { border-top: 1px solid #F1ECE3; }
-.ch-like-photo { grid-area: photo; width: 64px; height: 64px; border-radius: var(--radius-sm); overflow: hidden; background: #EEEAE2; }
+.ch-like + .ch-like { border-top: 1px solid var(--ch-line-soft); }
+.ch-like-photo { grid-area: photo; width: 64px; height: 64px; border-radius: var(--radius-sm); overflow: hidden; background: var(--ch-hover); }
 .ch-like-photo img, .ch-like-photo span { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ch-like-text { grid-area: text; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ch-like-title { font-weight: 700; color: var(--hs-text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -349,8 +399,7 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 8px 22px 16px;
-    background: var(--hs-bg);
+    padding: 10px 26px 20px;
 }
 .ch-center { text-align: center; margin: 32px auto; }
 .ch-start { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 320px; }
@@ -365,9 +414,9 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 .ch-day-label span {
     padding: 3px 12px;
     border-radius: 999px;
-    background: #EEEAE2;
+    border: 1px solid var(--ch-line-soft);
     color: var(--hs-muted);
-    font-size: 0.78rem;
+    font-size: 0.82rem;
     font-weight: 700;
 }
 
@@ -381,11 +430,12 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 .ch-bubble {
     max-width: min(72%, 560px);
     margin: 0;
-    padding: 9px 14px;
+    padding: 11px 16px;
     border-radius: 16px 16px 16px 4px;
     background: #fff;
-    border: 1px solid var(--hs-border);
+    border: 1px solid var(--ch-line);
     color: var(--hs-text);
+    font-size: 1.05rem;
     line-height: 1.45;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -396,13 +446,13 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     border-color: var(--hs-brand);
     color: #fff;
 }
-.ch-time { margin-top: 3px; padding: 0 4px; font-size: 0.72rem; color: var(--hs-muted); }
+.ch-time { margin-top: 3px; padding: 0 4px; font-size: 0.78rem; color: var(--hs-muted); }
 
 /* ---------- writing a message ---------- */
 
 .ch-composer {
-    padding: 12px 18px 14px;
-    border-top: 1px solid var(--hs-border);
+    padding: 14px 22px 16px;
+    border-top: 1px solid var(--ch-line);
     background: #fff;
 }
 .ch-composer-row { display: flex; align-items: flex-end; gap: 10px; }
@@ -411,12 +461,13 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     min-width: 0;
     resize: none;
     box-sizing: border-box;
-    padding: 11px 14px;
-    border: 1px solid var(--hs-border);
+    padding: 12px 16px;
+    border: 1px solid var(--ch-line);
     border-radius: var(--radius);
-    background: var(--hs-bg);
+    background: var(--c-paper);
     color: var(--hs-text);
     font: inherit;
+    font-size: 1.05rem;
     line-height: 1.4;
     max-height: 140px;
 }
@@ -424,8 +475,8 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 .ch-composer textarea:focus-visible { outline: 3px solid #C2305A; outline-offset: 2px; }
 .ch-send {
     flex: none;
-    width: 46px;
-    height: 46px;
+    width: 50px;
+    height: 50px;
     border: 0;
     border-radius: var(--radius);
     background: var(--hs-brand);
@@ -436,7 +487,7 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     cursor: pointer;
 }
 .ch-send:hover:not(:disabled) { background: var(--hs-brand-dark); }
-.ch-send:disabled { background: #C9BFAE; cursor: default; }
+.ch-send:disabled { background: var(--ch-line); cursor: default; }
 .ch-send-error { margin: 0 0 8px; }
 .ch-count { margin: 6px 0 0; font-size: 0.78rem; color: var(--hs-muted); text-align: right; }
 
@@ -484,7 +535,7 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
 /* ---------- phones: list or conversation, one at a time ---------- */
 
 @media (max-width: 900px) {
-    .ch-frame { grid-template-columns: 320px minmax(0, 1fr); gap: 12px; }
+    .ch-frame { grid-template-columns: 300px minmax(0, 1fr); }
 }
 
 @media (max-width: 760px) {
@@ -492,8 +543,8 @@ html:has(.ch-page), body:has(.ch-page) { overflow: hidden; overscroll-behavior: 
     .ch-page.is-open { padding-top: 0; }
     .ch-page.is-open .ch-title { display: none; }
     .ch-title { padding: 0 14px; }
-    .ch-frame { grid-template-columns: 1fr; gap: 0; min-height: 0; }
-    .ch-card { border-left: 0; border-right: 0; border-radius: 0; }
+    .ch-frame { grid-template-columns: minmax(0, 1fr); min-height: 0; border-width: 1px 0 0; border-radius: 0; }
+    .ch-list { border-right: 0; }
     .ch-frame.is-open .ch-list { display: none; }
     .ch-frame:not(.is-open) .ch-thread { display: none; }
     .ch-back { display: inline-flex; }
