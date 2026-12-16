@@ -4,6 +4,7 @@ import AppNav from '../../components/AppNav.jsx';
 import Avatar from '../../components/Avatar.jsx';
 import HousingCard from '../../components/HousingCard.jsx';
 import { ServiceCard } from '../services/ServiceBits.jsx';
+import ReportForm from '../../components/ReportForm.jsx';
 import ReviewList from '../../components/ReviewList.jsx';
 import { RatingSummary } from '../../components/Stars.jsx';
 import { apiRequest } from '../../lib/api';
@@ -73,7 +74,7 @@ const PublicProfilePage = () => {
 
     const sp = person.student_profile;
     const isStudent = person.role === 'student';
-    const member = person.role === 'landlord' || person.role === 'member';
+    const member = person.role === 'member';
     const roleTag = member
         ? (person.verified_landlord ? <span className="hs-tag hs-tag--good">{t('Verified landlord')}</span> : <span className="hs-tag">{provider ? t('Professional') : t('Sidro member')}</span>)
         : person.role === 'admin' ? <span className="hs-tag">{t('Anchor team')}</span> : <span className="hs-tag">{t('Student')}</span>;
@@ -192,6 +193,8 @@ const PublicProfilePage = () => {
                         </div>
                     </section>
                 )}
+
+                {me && !person.is_me && person.role !== 'admin' && <ReportForm key={person.id} kind="person" ownerId={person.id} />}
             </main>
         </div>
     );

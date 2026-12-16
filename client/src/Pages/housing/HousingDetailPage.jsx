@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import AppNav from '../../components/AppNav.jsx';
+import ReportForm from '../../components/ReportForm.jsx';
 import SceneBackdrop from '../../components/SceneBackdrop.jsx';
 import Avatar from '../../components/Avatar.jsx';
 import { RatingSummary } from '../../components/Stars.jsx';
@@ -395,6 +396,7 @@ const HousingDetailPage = () => {
                             )}
                         </div>
                         {actionError && <div className="hs-alert hs-alert--error" role="alert">{actionError}</div>}
+                        {user && !isOwner && <ReportForm key={listing.id} kind="place" ownerId={listing.owner_id} postId={listing.id} />}
                     </aside>
                 </div>
 

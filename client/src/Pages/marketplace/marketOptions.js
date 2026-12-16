@@ -34,8 +34,6 @@ export const SORTS = {
     price_desc: 'Price: high to low',
 };
 
-export const REPORT_REASONS = ['Scam', 'Inappropriate', 'Spam', 'Misleading', 'Other'];
-
 // Same keys as the server (server/lib/marketOptions.js)
 export const CATEGORIES = {
     furniture: 'Furniture',

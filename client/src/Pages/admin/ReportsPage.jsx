@@ -24,7 +24,7 @@ function ReportRow({ report, onDone }) {
         <li className="si-card ad-row">
             <div className="ad-main">
                 <span className="ad-kind">{when(report.created_at, t)}</span>
-                <p className="ad-said">{report.description || t('No reason given')}</p>
+                <p className="ad-said">{t(report.description) || t('No reason given')}</p>
                 <div className="ad-pair">
                     <div><span className="ad-label">{t('Reported person')}</span><PersonLine person={report.reported} /></div>
                     <div><span className="ad-label">{t('Reported by')}</span><PersonLine person={report.reporter} /></div>

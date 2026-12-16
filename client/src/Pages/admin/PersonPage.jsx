@@ -77,7 +77,7 @@ const PersonPage = () => {
                 <ul className="ad-list">
                     {reports.map(r => (
                         <li key={r.id} className="si-card ad-main">
-                            <p className="ad-said">{r.description || t('No reason given')}</p>
+                            <p className="ad-said">{t(r.description) || t('No reason given')}</p>
                             <span className="si-muted">{r.reporter} · {when(r.created_at, t)} <Tag of={r.status} labels={REPORT_STATUS} /></span>
                         </li>
                     ))}

@@ -1,0 +1,22 @@
+/* Report link and form (prefix rp-). Used inside hs-, mk- and si- pages, so it
+   brings its own buttons and only relies on the shared tokens. */
+
+.rp-report { padding: 4px 2px 0; font-size: 15px; color: var(--c-ink); }
+.rp-thanks { margin: 0; color: var(--c-muted); }
+.rp-link { padding: 6px 0; border: 0; background: none; color: var(--c-muted); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rp-link:hover { color: var(--c-attention-dark); }
+
+.rp-form { max-width: 360px; padding: 16px; background: var(--c-paper); border: 1px solid var(--c-stone); border-radius: var(--radius); }
+.rp-form fieldset { margin: 0; padding: 0; border: 0; }
+.rp-form legend { padding: 0; margin-bottom: 6px; font-weight: 700; }
+.rp-option { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
+.rp-option input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--c-blue); }
+.rp-more { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.rp-more label { font-weight: 600; }
+.rp-more textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--c-stone); border-radius: var(--radius); background: var(--c-paper); color: inherit; font: inherit; resize: vertical; }
+.rp-error { margin: 8px 0 0; color: var(--c-attention-dark); font-size: 14px; }
+.rp-actions { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.rp-send { min-height: 40px; padding: 8px 14px; border: 0; border-radius: var(--radius); background: var(--c-blue); color: var(--c-paper); font: inherit; font-weight: 700; cursor: pointer; }
+.rp-send:hover { background: var(--c-blue-dark); }
+.rp-send:disabled { opacity: 0.6; cursor: default; }
+.rp-report :focus-visible { outline: 3px solid var(--c-attention); outline-offset: 2px; }

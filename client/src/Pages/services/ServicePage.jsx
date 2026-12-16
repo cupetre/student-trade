@@ -4,6 +4,7 @@ import ServicesLayout from './ServicesLayout.jsx';
 import ServiceIcon from './ServiceIcon.jsx';
 import { InterpreterBadge, KindTag, ProviderLine } from './ServiceBits.jsx';
 import { SERVICE_CATEGORIES, SERVICE_STATUS, servicePrice, providerName } from './serviceOptions';
+import ReportForm from '../../components/ReportForm.jsx';
 import { apiRequest } from '../../lib/api';
 import { isLoggedIn } from '../../lib/auth';
 import { rememberReturn } from '../../lib/returnTo';
@@ -178,6 +179,7 @@ const ServicePage = () => {
                             )}
                         </div>
                     )}
+                    {!guest && !s.own && hasPage && p.kind !== 'sidro' && <ReportForm key={s.id} kind="service" ownerId={p.id} postId={s.id} />}
                 </aside>
             </div>
         </ServicesLayout>

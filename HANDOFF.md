@@ -15,7 +15,6 @@ never `npx prisma db push` first: that would delete everything people posted.
 Where the notes below say `landlord_status`, `ProviderProfile.status`, "Editor" or `/api/services/admin/…`, that is how it was before this change.
 
 Left over:
-- Only marketplace items have a Report button. Places, services and profiles need one.
 - Nobody gets an email when they're approved, rejected or blocked; they see it on the site.
 
 ## The decision

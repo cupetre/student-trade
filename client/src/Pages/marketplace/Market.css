@@ -25,32 +25,6 @@
 }
 .mk-gallery .hs-gallery-main img { object-fit: contain; }
 
-/* report panel */
-.mk-report fieldset {
-    border: 0;
-    margin: 0 0 10px;
-    padding: 0;
-}
-.mk-report legend {
-    font-weight: 700;
-    margin-bottom: 8px;
-    padding: 0;
-}
-.mk-report-option {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 0;
-    font-size: 0.95rem;
-    cursor: pointer;
-}
-.mk-report-option input { width: 18px; height: 18px; accent-color: var(--hs-brand); }
-.mk-report-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-}
-
 /* my items: price stands out in the row */
 .mk-mine-price {
     font-weight: 800;
@@ -374,9 +348,6 @@
 .mk-seller-study { margin: 0; color: var(--hs-muted); font-weight: 500; }
 .mk-seller-reviews { padding-top: 16px; }
 .mk-seller-reviews h4 { margin: 0 0 12px; font-size: 0.98rem; font-weight: 600; }
-/* report link: bottom of the right column */
-.mk-modal-side .mk-report { padding: 4px 2px 0; font-size: 0.92rem; }
-.mk-modal-side .mk-report > p { margin: 0; color: var(--hs-muted); }
 
 /* right column: message box, then the small map */
 .mk-contact {

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import Avatar from '../../components/Avatar.jsx';
 import ReviewList from '../../components/ReviewList.jsx';
 import { RatingSummary } from '../../components/Stars.jsx';
+import ReportForm from '../../components/ReportForm.jsx';
 import { apiRequest } from '../../lib/api';
 import { resolveMediaUrl } from '../../lib/media';
 import { useCurrentUser } from '../../lib/useCurrentUser';
@@ -10,7 +11,7 @@ import { useT, localeFor } from '../../lib/i18n';
 import { rememberReturn } from '../../lib/returnTo';
 import { NoPhoto, PinIcon, HeartIcon } from './MarketCard.jsx';
 import {
-    postedAgo, priceText, REPORT_REASONS, CATEGORIES, CONDITIONS, CONTACT_PREFERENCES,
+    postedAgo, priceText, CATEGORIES, CONDITIONS, CONTACT_PREFERENCES,
     MAX_MESSAGE, universityCity, facultyShort,
 } from './marketOptions';
 
@@ -52,11 +53,6 @@ const MarketItemModal = ({ id, onClose, guest = false, onLikeChange }) => {
 
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const [reportOpen, setReportOpen] = useState(false);
-    const [reason, setReason] = useState('');
-    const [otherText, setOtherText] = useState('');
-    const [reportState, setReportState] = useState('idle'); // idle | sending | sent
-    const [reportError, setReportError] = useState('');
 
     const closeRef = useRef(onClose);
     useEffect(() => { closeRef.current = onClose; }, [onClose]);
@@ -152,21 +148,6 @@ const MarketItemModal = ({ id, onClose, guest = false, onLikeChange }) => {
         setDeleting(false);
         if (!ok) { setContactError(data.error); setConfirmDelete(false); return; }
         navigate('/marketplace/mine', { state: { flash: t('“{title}” was deleted.', { title: item.title }) } });
-    };
-
-    const handleReport = async (e) => {
-        e.preventDefault();
-        const description = reason === 'Other' ? otherText.trim() : reason;
-        if (!description) { setReportError(t('Choose a reason, or tell us what is wrong.')); return; }
-        setReportState('sending');
-        setReportError('');
-        const { ok, data } = await apiRequest('/api/rr/submit_report', {
-            method: 'POST',
-            body: { reported_id: item.owner_id, item_id: item.id, description },
-        });
-        if (ok) { setReportState('sent'); return; }
-        setReportState('idle');
-        setReportError(data.error);
     };
 
     // All photos (cover first); an item without the list still has its cover
@@ -359,40 +340,7 @@ const MarketItemModal = ({ id, onClose, guest = false, onLikeChange }) => {
                             )}
 
                             {!isOwner && !guest && (
-                                <div className="mk-report">
-                                    {reportState === 'sent' ? (
-                                        <p role="status">{t('Thanks. We’ll look at this item and act if it breaks the rules.')}</p>
-                                    ) : !reportOpen ? (
-                                        <button type="button" className="hs-link-btn" onClick={() => setReportOpen(true)} aria-expanded="false">
-                                            {t('Report this item')}
-                                        </button>
-                                    ) : (
-                                        <form onSubmit={handleReport} aria-label={t('Report this item')}>
-                                            <fieldset>
-                                                <legend>{t('What’s wrong with it?')}</legend>
-                                                {REPORT_REASONS.map(r => (
-                                                    <label key={r} className="mk-report-option">
-                                                        <input type="radio" name="report-reason" value={r} checked={reason === r} onChange={(e) => { setReason(e.target.value); setReportError(''); }} />
-                                                        {t(r)}
-                                                    </label>
-                                                ))}
-                                            </fieldset>
-                                            {reason === 'Other' && (
-                                                <div className="hs-field">
-                                                    <label htmlFor="mk-report-text">{t('Tell us more')}</label>
-                                                    <textarea id="mk-report-text" rows="3" value={otherText} onChange={(e) => setOtherText(e.target.value)} />
-                                                </div>
-                                            )}
-                                            {reportError && <p className="hs-field-error" role="alert">{t(reportError)}</p>}
-                                            <div className="mk-report-actions">
-                                                <button type="submit" className="hs-btn hs-btn--small" disabled={reportState === 'sending'}>
-                                                    {reportState === 'sending' ? t('Sending…') : t('Send report')}
-                                                </button>
-                                                <button type="button" className="hs-btn hs-btn--small hs-btn--ghost" onClick={() => setReportOpen(false)}>{t('Cancel')}</button>
-                                            </div>
-                                        </form>
-                                    )}
-                                </div>
+                                <ReportForm key={item.id} kind="item" ownerId={item.owner_id} postId={item.id} />
                             )}
                         </aside>
 
