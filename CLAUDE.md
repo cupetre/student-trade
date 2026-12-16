@@ -25,6 +25,8 @@ Read `DESIGN.md` before UI work (colours, components, navigation, roles, change 
   - "Offer services" → a `ProviderProfile` row (pending / approved / rejected; an admin approves)
   - Older accounts have role `landlord`: treat them as members who rent out places.
     Always use the helpers (`isMember`, `hostsPlaces`, `approvedHost`, `offersServices`), never `role === 'landlord'`.
+- "Continue with Google" is for members only, never students (`server/lib/googleLogin.js`). Those accounts may have no password:
+  check `hashedpassword` before comparing. The button needs `GOOGLE_CLIENT_ID` in `server/.env`.
 - `admin` — the owner. Services offered by an admin show as "By Sidro" / "By Anchor".
 - Marketplace and Settle In are for students only (`StudentOnly` guard). Housing is for students and
   members who rent out places (`HostsOrStudents`). Services are open to every account.

@@ -401,3 +401,24 @@
 .auth-use span { display: flex; flex-direction: column; gap: 2px; }
 .auth-use strong { font-size: 15px; }
 .auth-use small { font-size: 13px; line-height: 1.4; color: var(--c-muted); }
+
+/* "Continue with Google" (members only) */
+.auth-page .google-btn { display: flex; justify-content: center; min-height: 44px; }
+.auth-or { display: flex; align-items: center; gap: 12px; margin: 20px 0 14px; font-size: 14px; color: var(--auth-muted); }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--c-stone); }
+.auth-google {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--c-stone);
+    border-radius: var(--radius);
+    background: var(--auth-cream);
+}
+.auth-google > span { display: flex; flex-direction: column; min-width: 0; }
+.auth-google small { font-size: 13px; color: var(--auth-muted); }
+.auth-google strong { overflow-wrap: anywhere; }
+.auth-google-stop { padding: 4px 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--auth-blue); text-decoration: underline; cursor: pointer; }
+.auth-page .auth-alert a { color: var(--auth-blue-dark); font-weight: 600; text-decoration: underline; }

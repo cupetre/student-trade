@@ -17,7 +17,8 @@ model User {
   id              Int      @id @default(autoincrement())
   fullname        String   @db.VarChar(255)
   email           String   @unique @db.VarChar(255)
-  hashedpassword  String   @db.VarChar(255)
+  hashedpassword  String?  @db.VarChar(255) // empty = logs in with Google only
+  google_id       String?  @unique @db.VarChar(255) // Google's id for the account ("Continue with Google", members only)
   bio             String?
   profile_picture String?  @db.VarChar(500)
   created_at      DateTime @default(now())

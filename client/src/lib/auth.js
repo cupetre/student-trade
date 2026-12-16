@@ -85,7 +85,7 @@ export function installFetchWrapper() {
             else apiLog.warn(`${line} ${message}`);
         }
 
-        const isAuthCall = /\/api\/users\/(login|register|verify-email|resend-verification)/.test(url);
+        const isAuthCall = /\/api\/users\/(login|google|register|verify-email|resend-verification)/.test(url);
         if (!isAuthCall && response.status === 401) {
             authLog.warn('Session expired or invalid: logging out');
             logout();

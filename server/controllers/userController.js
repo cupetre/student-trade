@@ -15,6 +15,10 @@ const {
     findUserPassword,
     deleteUser,
     listUserPhotoUrls,
+    findUserByGoogleId,
+    registerGoogleMember,
+    connectGoogle,
+    claimWithGoogle,
 } = require('../models/userModels.js');
 const { deleteStoredFiles } = require('../lib/storage');
 const { createResetToken, sendPasswordResetEmail, RESET_COOLDOWN_SECONDS } = require('../lib/passwordReset');
@@ -26,6 +30,7 @@ const {
 } = require('../lib/verification');
 const { normalizeEmail, isAllowedEmailDomain } = require('../lib/emailDomain');
 const { isMember, readUses } = require('../lib/accounts');
+const { googleClientId, readGoogleCredential, decideGoogleLogin, confirmsOwner } = require('../lib/googleLogin');
 
 // index.js refuses to start without JWT_SECRET, so it's always set here
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -181,8 +186,12 @@ async function turnOnMyUses(req, res) {
 // The logged-in account as the app reads it: the provider profile's status is flattened
 function profileResponse(info) {
     if (!info) return info;
-    const { providerProfile, ...rest } = info;
-    return { ...rest, provider_status: providerProfile ? providerProfile.status : null };
+    const { providerProfile, hashedpassword, ...rest } = info;
+    return { ...rest, has_password: Boolean(hashedpassword), provider_status: providerProfile ? providerProfile.status : null };
+}
+
+function loginToken(user) {
+    return jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, { expiresIn: '3h' }); // stay logged in for 3 hours
 }
 
 // Same response for "no such account" and "wrong password", so the login form
@@ -206,7 +215,8 @@ async function loginUser(req, res) {
             return res.status(401).json(INVALID_LOGIN);
         }
 
-        const valid = await bcrypt.compare(password, loggedUser.hashedpassword);
+        // no password = the account logs in with Google
+        const valid = Boolean(loggedUser.hashedpassword) && await bcrypt.compare(password, loggedUser.hashedpassword);
         if (!valid) {
             req.log.warn({ email }, 'login attempt with wrong password');
             return res.status(401).json(INVALID_LOGIN);
@@ -223,17 +233,75 @@ async function loginUser(req, res) {
             });
         }
 
-        const token = jwt.sign(
-            { id: loggedUser.id, email: loggedUser.email },
-            JWT_SECRET,
-            { expiresIn: '3h' } // stay logged in for 3 hours
-        );
+        const token = loginToken(loggedUser);
 
         req.log.info({ userId: loggedUser.id }, 'user logged in');
         res.json({ token });
     } catch (err) {
         req.log.error({ err, email }, 'login failed unexpectedly');
         res.status(500).json({ error: 'Login failed' });
+    }
+}
+
+// GET /api/users/google: the pages only show the Google button when it's set up
+function googleSettings(req, res) {
+    res.json({ client_id: googleClientId() });
+}
+
+// POST /api/users/google { credential }                        logs in, or says there's no account yet
+//                        { credential, uses, fullname, phone } also creates the member account
+async function googleLogin(req, res) {
+    const body = req.body || {};
+    try {
+        const google = await readGoogleCredential(body.credential);
+        if (!google) {
+            return res.status(400).json({ error: 'That Google login didn’t work or has expired. Please try again.', code: 'GOOGLE_INVALID' });
+        }
+
+        const byGoogleId = await findUserByGoogleId(google.googleId);
+        const byEmail = byGoogleId ? null : await loginUserData({ email: google.email });
+        const decision = decideGoogleLogin(google, byGoogleId, byEmail);
+
+        if (decision === 'student') {
+            return res.status(400).json({ error: 'This is a student account. Log in with your university email and password.', code: 'GOOGLE_NOT_ALLOWED' });
+        }
+        if (decision === 'password') {
+            return res.status(400).json({ error: 'This account can’t use Google. Log in with your email and password.', code: 'GOOGLE_NOT_ALLOWED' });
+        }
+
+        if (decision !== 'new') {
+            const user = byGoogleId || byEmail;
+            if (decision === 'connect') await connectGoogle(user.id, google.googleId);
+            if (decision === 'claim') await claimWithGoogle(user.id, google);
+            req.log.info({ userId: user.id, decision }, 'user logged in with Google');
+            return res.json({ token: loginToken(user) });
+        }
+
+        // No account yet: the sign-up page asks what it's for first
+        if (body.uses === undefined) {
+            return res.json({ new_account: true, email: google.email, fullname: google.fullname });
+        }
+        const uses = readUses(body.uses);
+        if (!uses.length) return res.status(400).json({ error: 'Choose what you’d like to use Sidro for.', field: 'uses' });
+        const fullname = typeof body.fullname === 'string' ? body.fullname.trim() : '';
+        if (fullname.length < 2 || fullname.length > 100) {
+            return res.status(400).json({ error: 'Full name must be between 2 and 100 characters', field: 'fullname' });
+        }
+        const user = await registerGoogleMember({
+            googleId: google.googleId,
+            email: google.email,
+            fullname,
+            phone: typeof body.phone === 'string' ? body.phone.trim().slice(0, 50) || null : null,
+            landlordStatus: uses.includes('housing') ? newHostStatus() : null,
+            providerProfile: uses.includes('services'),
+        });
+        req.log.info({ userId: user.id, uses }, 'member registered with Google');
+        res.status(201).json({ token: loginToken(user) });
+    } catch (err) {
+        // Someone signed up with the same email or Google account a moment ago
+        if (err.code === 'P2002') return res.status(409).json({ error: 'This account already exists. Please log in.' });
+        req.log.error({ err }, 'Google login failed unexpectedly');
+        res.status(500).json({ error: 'Google login isn’t working right now. Please try again.' });
     }
 }
 
@@ -408,6 +476,9 @@ async function changePassword(req, res) {
     try {
         const user = await findUserPassword(req.user.id);
         if (!user) return res.status(404).json({ error: 'Account not found' });
+        if (!user.hashedpassword) {
+            return res.status(400).json({ error: 'You log in with Google. To add a password, use the link we send by email.' });
+        }
         if (!(await bcrypt.compare(current, user.hashedpassword))) {
             req.log.info({ userId: user.id }, 'password change: wrong current password');
             return res.status(400).json({ error: 'Your current password is not right', field: 'current_password' });
@@ -421,11 +492,12 @@ async function changePassword(req, res) {
     }
 }
 
-// DELETE /api/users/me { password }
-// The password is asked again, so a borrowed laptop can't delete someone's account.
+// DELETE /api/users/me { password }, or { google_credential } for accounts without a password
+// Asked again, so a borrowed laptop can't delete someone's account.
 async function deleteAccount(req, res) {
     const password = req.body && req.body.password;
-    if (typeof password !== 'string' || !password) {
+    const credential = req.body && req.body.google_credential;
+    if (!credential && (typeof password !== 'string' || !password)) {
         return res.status(400).json({ error: 'Enter your password to confirm', field: 'password' });
     }
 
@@ -433,7 +505,12 @@ async function deleteAccount(req, res) {
         const user = await findUserPassword(req.user.id);
         if (!user) return res.status(404).json({ error: 'Account not found' });
         if (user.role === 'admin') return res.status(400).json({ error: 'Admin accounts can’t be deleted here.' });
-        if (!(await bcrypt.compare(password, user.hashedpassword))) {
+        if (!user.hashedpassword) {
+            if (!confirmsOwner(await readGoogleCredential(credential), user)) {
+                req.log.info({ userId: user.id }, 'account deletion: Google login not confirmed');
+                return res.status(400).json({ error: 'Confirm with the Google account you log in with.', field: 'google' });
+            }
+        } else if (typeof password !== 'string' || !(await bcrypt.compare(password, user.hashedpassword))) {
             req.log.info({ userId: user.id }, 'account deletion: wrong password');
             return res.status(400).json({ error: 'Your password is not right', field: 'password' });
         }
@@ -461,6 +538,8 @@ module.exports = {
     registerLandlord: registerMember, // older name, same thing
     turnOnMyUses,
     loginUser,
+    googleSettings,
+    googleLogin,
     viewProfile,
     verifyEmail,
     resendVerification,

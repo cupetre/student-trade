@@ -309,7 +309,7 @@ const ProfilePage = () => {
                         </section>
 
                         {/* ---- password, delete account ---- */}
-                        <AccountSettings />
+                        <AccountSettings hasPassword={me.has_password !== false} email={me.email} />
                     </div>
 
                     {/* ---- shortcuts ---- */}

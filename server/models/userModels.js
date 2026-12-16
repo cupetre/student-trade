@@ -42,6 +42,52 @@ async function registerUserData({ fullname, email, password, verificationTokenHa
     });
 }
 
+// ---------- Continue with Google (members only, see lib/googleLogin.js) ----------
+
+async function findUserByGoogleId(googleId) {
+    return prisma.user.findUnique({ where: { google_id: googleId } });
+}
+
+// Google already confirmed the email, so there is no password and no confirmation link
+async function registerGoogleMember({ googleId, email, fullname, phone, landlordStatus, providerProfile }) {
+    return prisma.user.create({
+        data: {
+            fullname, email, phone,
+            hashedpassword: null,
+            google_id: googleId,
+            email_verified: true,
+            role: 'member',
+            landlord_status: landlordStatus,
+            ...(providerProfile ? { providerProfile: { create: { status: 'pending' } } } : {}),
+        },
+    });
+}
+
+async function connectGoogle(id, googleId) {
+    return prisma.user.update({ where: { id }, data: { google_id: googleId } });
+}
+
+// The account was made with this email but never confirmed, maybe by someone
+// else: nothing that person typed in or received keeps working.
+async function claimWithGoogle(id, { googleId, fullname }) {
+    return prisma.user.update({
+        where: { id },
+        data: {
+            google_id: googleId,
+            ...(fullname ? { fullname } : {}),
+            phone: null,
+            hashedpassword: null,
+            email_verified: true,
+            verification_token_hash: null,
+            verification_expires_at: null,
+            verification_sent_at: null,
+            password_reset_token_hash: null,
+            password_reset_expires_at: null,
+            password_reset_sent_at: null,
+        },
+    });
+}
+
 // Replaces any previous token: an older link stops working once a new one is sent.
 async function setVerificationToken({ id, tokenHash, expiresAt, sentAt }) {
     return prisma.user.update({
@@ -85,7 +131,7 @@ async function loginUserData({ email }) {
 
 // Only what the password checks need
 async function findUserPassword(id) {
-    return prisma.user.findUnique({ where: { id }, select: { id: true, email: true, role: true, hashedpassword: true } });
+    return prisma.user.findUnique({ where: { id }, select: { id: true, email: true, role: true, hashedpassword: true, google_id: true } });
 }
 
 // Deletes the account and, through the database's cascades, everything that
@@ -119,6 +165,7 @@ async function viewInformation(owner_id) {
         where: { id: owner_id },
         select: {
             id: true, fullname: true, email: true, bio: true, profile_picture: true, created_at: true, role: true, landlord_status: true,
+            hashedpassword: true, // only to say whether there is one: profileResponse() takes it out
             providerProfile: { select: { status: true } },
         },
     });
@@ -168,6 +215,10 @@ async function setNewPassword({ id, password }) {
 }
 
 module.exports = {
+    findUserByGoogleId,
+    registerGoogleMember,
+    connectGoogle,
+    claimWithGoogle,
     findUserPassword,
     deleteUser,
     listUserPhotoUrls,

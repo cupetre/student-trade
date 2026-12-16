@@ -11,7 +11,7 @@ import { BRAND_NAMES } from '../lib/brand';
 
 const SL = BRAND_NAMES.sl;
 const EN = BRAND_NAMES.en;
-const UPDATED = '2026-11-17';
+const UPDATED = '2026-12-16';
 const OPERATOR = '[ime podjetja ali vaše ime, naslov, matična številka]';
 const OPERATOR_EN = '[company or your name, address, registration number]';
 const CONTACT = '[kontaktni e-naslov]';
@@ -34,6 +34,7 @@ export const legalCopy = {
                     h: 'Kaj zbiramo',
                     list: [
                         'Račun: ime in priimek, e-naslov (pri študentih univerzitetni), geslo (shranjeno samo kot zgoščena vrednost, ki je ne moremo prebrati), vloga (študent ali najemodajalec), pri najemodajalcih tudi telefonska številka, ki je ne prikazujemo drugim.',
+                        'Če se prijavite z Googlom (samo računi, ki niso študentski): od Googla prejmemo vaše ime, e-naslov in Googlovo oznako računa. Gesla za Google ne vidimo, do vaše pošte ali datotek pa nimamo dostopa.',
                         'Profil: profilna fotografija in opis, če ju dodate.',
                         'Najemniški profil (samo študenti): univerza, fakulteta, študij, datum rojstva (drugim prikazujemo samo starost), domača država in kraj, jeziki, kajenje, hišni ljubljenčki, način življenja, proračun, datum vselitve in želeno trajanje bivanja.',
                         'Kar objavite: oglase za bivanje in predmete na tržnici, njihove fotografije, opise in lokacijo. Točen žebljiček na zemljevidu vidite samo vi; drugi vidijo območje približno 200 m okoli točke, ki je zamaknjena.',
@@ -57,6 +58,7 @@ export const legalCopy = {
                         'Drugi uporabniki vidijo, kar je na vašem profilu in v vaših objavah. Najemodajalci, ki jim pišete, vidijo vaš najemniški profil. Ljudje, s katerimi se pogovarjate, vidijo vaša sporočila.',
                         'Obiskovalci brez računa vidijo samo okrnjene oglase: brez imen, opisov, ulic in točne lokacije.',
                         `Ponudniki, ki za nas obdelujejo podatke: ${HOSTING} (strežnik in podatkovna baza), Amazon Web Services (shranjevanje fotografij in pošiljanje e-sporočil) in OpenStreetMap (zemljevid; naslov, ki ga poiščete v obrazcu za oglas, se pošlje njihovi storitvi Nominatim).`,
+                        'Google: na straneh za prijavo in registracijo računov, ki niso študentski, se gumb »Nadaljuj z Googlom« naloži z Googlovih strežnikov, zato Google vidi vaš IP-naslov in lahko uporabi svoje piškotke, tudi če gumba ne pritisnete. Enako velja pri izbrisu računa brez gesla.',
                         'Podatkov ne prodajamo in jih ne dajemo oglaševalcem.',
                     ],
                 },
@@ -144,6 +146,7 @@ export const legalCopy = {
                     h: 'What we collect',
                     list: [
                         'Your account: full name, email address (a university email for students), password (stored only as a hash we can’t read), role (student or landlord), and for landlords a phone number that is never shown to others.',
+                        'If you log in with Google (non-student accounts only): Google gives us your name, email address and Google’s ID for your account. We never see your Google password and can’t read your mail or files.',
                         'Your profile: a photo and a bio, if you add them.',
                         'The rental profile (students only): university, faculty, studies, date of birth (others only see your age), home country and town, languages, smoking, pets, lifestyle, budget, move-in date and how long you want to stay.',
                         'What you post: housing listings and marketplace items, their photos, descriptions and location. Only you see the exact pin on the map; everyone else sees an area of about 200 m around a point that has been moved.',
@@ -167,6 +170,7 @@ export const legalCopy = {
                         'Other users see what is on your profile and in your posts. Landlords you write to see your rental profile. People you talk to see your messages.',
                         'Visitors without an account only see trimmed listings: no names, descriptions, streets or exact locations.',
                         `Providers that process data for us: ${HOSTING_EN} (server and database), Amazon Web Services (photo storage and sending email) and OpenStreetMap (the map; an address you look up in the listing form is sent to their Nominatim service).`,
+                        'Google: on the login page and the sign-up page for non-students, the “Continue with Google” button loads from Google’s servers, so Google sees your IP address and may use its own cookies, even if you don’t press it. The same goes for deleting an account that has no password.',
                         'We don’t sell your data or give it to advertisers.',
                     ],
                 },

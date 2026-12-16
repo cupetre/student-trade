@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { postJson } from '../lib/api';
 import { useLanguage } from '../lib/language';
+import { clearGoogleSignup, takeGoogleSignup } from '../lib/googleLogin';
+import { takeReturn } from '../lib/returnTo';
 import AuthShell from '../components/AuthShell.jsx';
+import GoogleButton from '../components/GoogleButton.jsx';
 import { authCopy, errorText, MIN_PASSWORD_LENGTH } from './authCopy';
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -10,14 +13,19 @@ const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // "Not a student? Create an account" (/register/landlord): a member account for
 // anyone else, any email (no university check). They choose what they use it
 // for: renting out places and / or offering services (at least one); an admin
-// approves each once. ?for=services ticks "Offer services" instead of "Rent out places".
+// approves each once. With Google there's no password and no confirmation email.
+// ?for=services ticks "Offer services" instead of "Rent out places".
 const LandlordRegisterPage = () => {
     const navigate = useNavigate();
     const [params] = useSearchParams();
     const [lang] = useLanguage();
     const t = authCopy[lang];
 
-    const [form, setForm] = useState({ fullname: '', email: '', phone: '', password: '', repeatPassword: '' });
+    // { credential, email, fullname, fromLogin } once they've continued with Google
+    const [google, setGoogle] = useState(takeGoogleSignup);
+    useEffect(() => clearGoogleSignup, []);
+
+    const [form, setForm] = useState({ fullname: google?.fullname || '', email: '', phone: '', password: '', repeatPassword: '' });
     const [uses, setUses] = useState(() => (params.get('for') === 'services' ? ['services'] : ['housing']));
     const [fieldErrors, setFieldErrors] = useState({});
     const [formError, setFormError] = useState('');
@@ -44,11 +52,34 @@ const LandlordRegisterPage = () => {
         if (!email) errors.email = 'emailRequired';
         else if (!EMAIL_FORMAT.test(email)) errors.email = 'emailInvalid';
         if (form.phone.trim() && !/^[+\d][\d\s/-]{5,}$/.test(form.phone.trim())) errors.phone = 'phoneError';
-        if (form.password.length < MIN_PASSWORD_LENGTH) errors.password = 'password';
-        if (!form.repeatPassword) errors.repeatPassword = 'repeat';
-        else if (form.repeatPassword !== form.password) errors.repeatPassword = 'mismatch';
+        if (google) { // the email comes from Google, and there's no password
+            delete errors.email;
+        } else {
+            if (form.password.length < MIN_PASSWORD_LENGTH) errors.password = 'password';
+            if (!form.repeatPassword) errors.repeatPassword = 'repeat';
+            else if (form.repeatPassword !== form.password) errors.repeatPassword = 'mismatch';
+        }
         setFieldErrors(errors);
         return Object.keys(errors).length === 0;
+    };
+
+    const enter = (token) => {
+        localStorage.setItem('token', token);
+        navigate(takeReturn() || '/', { replace: true });
+    };
+
+    // Already has an account → straight in. Otherwise the form fills in from Google.
+    const handleGoogle = async (credential) => {
+        if (submitting) return;
+        setFormError('');
+        setSubmitting(true);
+        const { ok, data } = await postJson('/api/users/google', { credential });
+        setSubmitting(false);
+        if (ok && data.token) { enter(data.token); return; }
+        if (!ok) { setFormError(data.error); return; }
+        setFieldErrors({});
+        setForm(prev => ({ ...prev, fullname: prev.fullname.trim() || data.fullname }));
+        setGoogle({ credential, email: data.email, fullname: data.fullname });
     };
 
     const handleSubmit = async (e) => {
@@ -56,6 +87,18 @@ const LandlordRegisterPage = () => {
         if (submitting || !validate()) return;
 
         setSubmitting(true);
+        if (google) {
+            const { ok, data } = await postJson('/api/users/google', {
+                credential: google.credential, uses, fullname: form.fullname.trim(), phone: form.phone.trim(),
+            });
+            setSubmitting(false);
+            if (ok && data.token) { enter(data.token); return; }
+            // left open for over an hour: show the Google button again
+            if (data.code === 'GOOGLE_INVALID') setGoogle(null);
+            if (data.field) setFieldErrors(prev => ({ ...prev, [data.field]: { text: data.error } }));
+            else setFormError(data.error);
+            return;
+        }
         const { ok, data } = await postJson('/api/users/register-member', {
             fullname: form.fullname.trim(),
             email: form.email.trim(),
@@ -103,6 +146,13 @@ const LandlordRegisterPage = () => {
 
             {formError && <div className="auth-alert auth-alert--error" role="alert">{formError}</div>}
 
+            {google?.fromLogin && !formError && (
+                <div className="auth-alert auth-alert--info" role="status">
+                    {t.landlord.googleNew} <Link to="/register">{t.landlord.googleStudent}</Link>
+                </div>
+            )}
+            {!google && <GoogleButton onCredential={handleGoogle} after={<p className="auth-or">{t.landlord.orEmail}</p>} />}
+
             <form className="auth-form" onSubmit={handleSubmit} noValidate>
                 <fieldset className="auth-uses" aria-describedby={fieldErrors.uses ? 'uses-error' : 'uses-hint'}>
                     <legend>{t.landlord.uses}</legend>
@@ -124,11 +174,18 @@ const LandlordRegisterPage = () => {
                     {error('fullname')}
                 </div>
 
-                <div className="auth-field">
-                    <label htmlFor="email">{t.landlord.email}</label>
-                    <input {...field('email')} type="email" autoComplete="email" inputMode="email" />
-                    {error('email')}
-                </div>
+                {google ? (
+                    <div className="auth-google">
+                        <span><small>{t.landlord.googleAs}</small><strong>{google.email}</strong></span>
+                        <button type="button" className="auth-google-stop" onClick={() => setGoogle(null)}>{t.landlord.googleStop}</button>
+                    </div>
+                ) : (
+                    <div className="auth-field">
+                        <label htmlFor="email">{t.landlord.email}</label>
+                        <input {...field('email')} type="email" autoComplete="email" inputMode="email" />
+                        {error('email')}
+                    </div>
+                )}
 
                 <div className="auth-field">
                     <label htmlFor="phone">{t.landlord.phone}</label>
@@ -136,6 +193,7 @@ const LandlordRegisterPage = () => {
                     {error('phone') || <p id="phone-hint" className="auth-hint">{t.landlord.phoneHint}</p>}
                 </div>
 
+                {!google && <>
                 <div className="auth-field">
                     <label htmlFor="password">{t.landlord.password}</label>
                     <div className="auth-password">
@@ -157,6 +215,7 @@ const LandlordRegisterPage = () => {
                     <input {...field('repeatPassword')} type={showPassword ? 'text' : 'password'} autoComplete="new-password" />
                     {error('repeatPassword')}
                 </div>
+                </>}
 
                 <p className="auth-agree">
                     {t.agree.before}<Link to="/terms" target="_blank" rel="noopener">{t.agree.terms}</Link>{t.agree.middle}<Link to="/privacy" target="_blank" rel="noopener">{t.agree.privacy}</Link>{t.agree.after}

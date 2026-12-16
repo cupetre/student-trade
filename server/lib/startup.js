@@ -22,6 +22,7 @@ function logConfiguration({ port }) {
     log.info(`Photos (S3): ${env.AWS_BUCKET_NAME ? `bucket "${env.AWS_BUCKET_NAME}" in ${env.AWS_REGION || '?'}` : 'NOT configured, uploads will fail'}`);
     log.info(`Email: ${env.EMAIL_FROM ? `Amazon SES, sending as ${env.EMAIL_FROM}` : 'dev mode, emails are printed here instead of sent'}`);
     log.info(`Student email domains: ${env.ALLOWED_EMAIL_DOMAINS || 'NONE (nobody can register as a student)'}`);
+    log.info(`Google login: ${env.GOOGLE_CLIENT_ID ? 'on (members only)' : 'off (GOOGLE_CLIENT_ID is empty, the button is hidden)'}`);
     log.info(`Housing auto-approve: ${env.HOUSING_AUTO_APPROVE === 'true' ? 'on (listings and landlords go live immediately)' : 'off (you review them first)'}`);
     if (!env.CORS_ORIGIN) log.debug('CORS: any origin (set CORS_ORIGIN in production)');
 

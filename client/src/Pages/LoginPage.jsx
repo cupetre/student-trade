@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { postJson } from '../lib/api';
 import { useLanguage } from '../lib/language';
 import { takeReturn } from '../lib/returnTo';
+import { keepGoogleSignup } from '../lib/googleLogin';
 import AuthShell from '../components/AuthShell.jsx';
+import GoogleButton from '../components/GoogleButton.jsx';
 import { authCopy } from './authCopy';
 
 // Which part of the app someone was trying to open before being asked to log in
@@ -41,6 +43,30 @@ const Login = () => {
         if (missing) setMissing(false);
     };
 
+    const enter = (token) => {
+        localStorage.setItem('token', token);
+        // Back to the page they originally tried to open (e.g. a chat link), else their home.
+        // replace: the back button shouldn't bring you back to the login form
+        // (or to the listing they were looking at when we asked them to sign up)
+        const remembered = takeReturn();
+        navigate(from || remembered || '/', { replace: true });
+    };
+
+    // Members only. Someone new goes on to the sign-up page, which asks what
+    // they'll use it for: pressing the button never creates an account by itself.
+    const handleGoogle = async (credential) => {
+        if (submitting) return;
+        clearErrors();
+        setSubmitting(true);
+        const { ok, data } = await postJson('/api/users/google', { credential });
+        setSubmitting(false);
+        if (ok && data.token) enter(data.token);
+        else if (ok && data.new_account) {
+            keepGoogleSignup({ credential, email: data.email, fullname: data.fullname, fromLogin: true });
+            navigate('/register/landlord');
+        } else setError(data.error || t.login.failed);
+    };
+
     const handleLogin = async (e) => {
         e.preventDefault();
         if (submitting) return;
@@ -65,12 +91,7 @@ const Login = () => {
         }
 
         if (ok && data.token) {
-            localStorage.setItem('token', data.token);
-            // Back to the page they originally tried to open (e.g. a chat link), else their home.
-            // replace: the back button shouldn't bring you back to the login form
-            // (or to the listing they were looking at when we asked them to sign up)
-            const remembered = takeReturn();
-            navigate(from || remembered || '/', { replace: true });
+            enter(data.token);
             return;
         }
 
@@ -144,6 +165,8 @@ const Login = () => {
                     {submitting ? t.login.submitting : t.login.submit}
                 </button>
             </form>
+
+            <GoogleButton onCredential={handleGoogle} before={<p className="auth-or">{t.login.google}</p>} />
 
             <p className="auth-switch">
                 {t.login.newHere} <Link to="/register">{t.login.createStudent}</Link>

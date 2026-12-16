@@ -30,7 +30,8 @@ const redact = {
     paths: [
         'req.headers.authorization', 'req.headers.cookie', 'headers.authorization',
         'password', '*.password', 'hashedpassword', '*.hashedpassword',
-        'token', '*.token', 'verification_token_hash', '*.verification_token_hash',
+        'token', '*.token', 'credential', '*.credential', 'google_credential', '*.google_credential',
+        'verification_token_hash', '*.verification_token_hash',
     ],
     censor: '[hidden]',
 };

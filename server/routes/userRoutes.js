@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticationToken } = require('../configs/authConfig');
 const {
-    editProfile, registerUser, registerMember, turnOnMyUses, loginUser, viewProfile, verifyEmail, resendVerification,
+    editProfile, registerUser, registerMember, turnOnMyUses, loginUser, googleSettings, googleLogin, viewProfile, verifyEmail, resendVerification,
     requestPasswordReset, resetPassword, changePassword, deleteAccount,
 } = require('../controllers/userController');
 const { upload1 } = require('../configs/multerConfig');
@@ -20,6 +20,10 @@ const byIpAndEmail = (req) => `${req.ip}|${normalizeEmail(req.body && req.body.e
 const loginLimiter = createRateLimiter({
     windowMs: FIFTEEN_MINUTES, max: 10, keyFn: byIpAndEmail,
     message: 'Too many login attempts. Please wait 15 minutes and try again.',
+});
+const googleLimiter = createRateLimiter({
+    windowMs: FIFTEEN_MINUTES, max: 40,
+    message: 'Too many attempts. Please wait a few minutes.',
 });
 const registerLimiter = createRateLimiter({
     windowMs: ONE_HOUR, max: 20,
@@ -49,6 +53,8 @@ router.post('/register', registerLimiter, registerUser);
 router.post('/register-member', registerLimiter, registerMember);
 router.post('/register-landlord', registerLimiter, registerMember); // older address, same thing
 router.post('/login', loginLimiter, loginUser);
+router.get('/google', googleSettings);
+router.post('/google', googleLimiter, googleLogin);
 router.post('/verify-email', verifyLimiter, verifyEmail);
 router.post('/resend-verification', resendLimiter, resendVerification);
 router.post('/forgot-password', forgotLimiter, requestPasswordReset);
